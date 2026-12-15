@@ -53,7 +53,7 @@ Pick one in the pause menu (Esc → Graphics). On a first visit the game chooses
 
 | Level | Props | Shadows | Intel UHD iGPU, 1080p | RTX 3050 laptop, 1080p |
 |---|---|---|---|---|
-| Standard | colour-baked models near you, simple stand-ins far away | 2048 | 60 fps | 60 fps |
+| Standard | colour-baked models near you, simple stand-ins far away | 2048 | 60 fps | |
 | High | detailed models near you, standard ones far away | 3072 | ~37 fps | |
 | Ultra | detailed models everywhere | 4096 | ~33 fps | |
 | Max | the original textured Meshy props near you, detailed ones far away | 4096 | 8–20 fps | 60 fps |
