@@ -1,0 +1,88 @@
+{
+  "title": "Thirteen Seals",
+  "tagline": "An island of thirteen trials. Win every seal.",
+  "genre": "action-adventure",
+  "kind": "game",
+  "build": {
+    "command": "npm run build",
+    "output": "dist"
+  },
+  "controls": [
+    "keyboard",
+    "mouse"
+  ],
+  "players": "single",
+  "sdk": "^0.5",
+  "achievements": [
+    {
+      "id": "seal-chess",
+      "title": "Seal: The King's Board",
+      "description": "Win the trial at The King's Board."
+    },
+    {
+      "id": "seal-rps",
+      "title": "Seal: Duelist's Gate",
+      "description": "Win the trial at Duelist's Gate."
+    },
+    {
+      "id": "seal-memory",
+      "title": "Seal: Hall of Echoes",
+      "description": "Win the trial at Hall of Echoes."
+    },
+    {
+      "id": "seal-arena",
+      "title": "Seal: Blood Ring",
+      "description": "Win the trial at Blood Ring."
+    },
+    {
+      "id": "seal-gallery",
+      "title": "Seal: Hunter's Range",
+      "description": "Win the trial at Hunter's Range."
+    },
+    {
+      "id": "seal-maze",
+      "title": "Seal: Labyrinth Gate",
+      "description": "Win the trial at Labyrinth Gate."
+    },
+    {
+      "id": "seal-blackjack",
+      "title": "Seal: Gambler's Den",
+      "description": "Win the trial at Gambler's Den."
+    },
+    {
+      "id": "seal-rhythm",
+      "title": "Seal: Drum Shrine",
+      "description": "Win the trial at Drum Shrine."
+    },
+    {
+      "id": "seal-slide",
+      "title": "Seal: Shattered Mural",
+      "description": "Win the trial at Shattered Mural."
+    },
+    {
+      "id": "seal-dodge",
+      "title": "Seal: Storm Altar",
+      "description": "Win the trial at Storm Altar."
+    },
+    {
+      "id": "seal-race",
+      "title": "Seal: Wind Track",
+      "description": "Win the trial at Wind Track."
+    },
+    {
+      "id": "seal-mines",
+      "title": "Seal: Field of Whispers",
+      "description": "Win the trial at Field of Whispers."
+    },
+    {
+      "id": "seal-boss",
+      "title": "Seal: Guardian's Throne",
+      "description": "Win the trial at Guardian's Throne."
+    },
+    {
+      "id": "island-master",
+      "title": "Island Master",
+      "description": "Claim all thirteen seals."
+    }
+  ]
+}
