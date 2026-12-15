@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { og } from '@opengamehq/sdk';
 import { buildWorld, heightAt, collide, isLand, SITES } from './world.js';
 import { makeHero, animateHero, toon } from './hero.js';
@@ -8,6 +7,7 @@ import { TOWNS, SHRINES, CARDS, HAND_SIZE, UPGRADES, upgradePrice } from './data
 import { unlock, sfx, toggleMute, setHostMute, startMusic, musicTick } from './audio.js';
 import { $, setText, setStyle, openPanel, closePanel, panelOpen, toast, flash } from './ui.js';
 import { BOARD } from './challenges/board.js';
+import { loadGLB, bakeStatic, fit } from './models.js';
 import { ACTION } from './challenges/index.js';
 
 const started = og.init().catch(() => null);
@@ -61,14 +61,24 @@ const stats = () => ({ dmg: 1.6 * (1 + 0.25 * S.up.power), chargeTime: 0.75 * 0.
 const applyMaxHp = () => { player.maxHp = 100 + 25 * S.up.vigor; };
 
 // swap the stand-in for the creator's model when it arrives; the stand-in keeps the hand glow
-new GLTFLoader().load('./models/hero.glb', g => {
-  const m = g.scene, box = new THREE.Box3().setFromObject(m), h = box.max.y - box.min.y, k = 2.5 / h;
-  m.scale.setScalar(k); m.position.y = -box.min.y * k;
-  m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.material = toon(0xffffff, { map: o.material.map }); } });
-  for (const c of [...hero.body.children]) if (c !== hero.armR) c.visible = false;
-  hero.armR.material.visible = false; hero.armR.children.forEach(c => { if (c !== hero.aura) c.visible = false; });
-  hero.armR.position.set(0.55, 1.55, 0.25); hero.model = m; hero.body.add(m);
-}, undefined, () => {});
+loadGLB('hero').then(g => {
+  const m = g.scene, { k, y } = fit(m, 2.4); m.scale.setScalar(k); m.position.y = y;
+  let hand = null;
+  m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = toon(0xffffff, { map: o.material.map }); } if (o.isBone && /right.?hand|hand.?r$/i.test(o.name) && !hand) hand = o; });
+  for (const c of [...hero.body.children]) c.visible = false;
+  if (hand) { hand.add(hero.aura); hero.aura.position.set(0, 0, 0); hero.aura.scale.setScalar(0.01); m.updateMatrixWorld(true); hero.auraK = 1 / hand.getWorldScale(new THREE.Vector3()).x; }
+  else { hero.armR.visible = true; hero.armR.material.visible = false; hero.armR.children.forEach(c => { if (c !== hero.aura) c.visible = false; }); }
+  const mixer = new THREE.AnimationMixer(m), clip = n => g.animations.find(a => new RegExp(n, 'i').test(a.name));
+  const walk = mixer.clipAction(clip('walk') || g.animations[0]), run = mixer.clipAction(clip('run') || g.animations[0]);
+  walk.play(); run.play(); walk.setEffectiveWeight(0); run.setEffectiveWeight(0);
+  hero.rig = { mixer, walk, run }; hero.model = m; hero.body.add(m);
+}).catch(() => {});
+
+loadGLB('merchant').then(g => {
+  const { geometry, map } = bakeStatic(g, 2.3), im = new THREE.InstancedMesh(geometry, toon(0xffffff, { map }), TOWNS.length), m4 = new THREE.Matrix4();
+  TOWNS.forEach((t, i) => im.setMatrixAt(i, m4.makeTranslation(t.shop.x, heightAt(t.shop.x, t.shop.z - 3.4), t.shop.z - 3.4)));
+  im.castShadow = true; im.computeBoundingSphere(); scene.add(im);
+}).catch(() => {});
 
 // ---------- input ----------
 const keys = new Set(), mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), aim = new THREE.Vector3();
@@ -176,13 +186,13 @@ function startTrial(s) {
   }
   const mod = ACTION[s.game]; if (!mod) return toast('This trial is still being carved…');
   const ctx = trialCtx(s);
-  challenge = { s, inst: null, ended: false };
+  challenge = { s, inst: null, ended: false }; syncShrines(); // hides this shrine's beam during the fight
   challenge.inst = mod(ctx);
 }
 function endTrial(s, win) {
   if (challenge && challenge.s === s) { if (challenge.ended) return; challenge.ended = true; try { challenge.inst?.cleanup(); } catch (e) { console.error(e); } }
   challenge = null; player.arena = null; player.noAttack = false; player.floorY = null; player.speedMul = 1; player.collide = null; combat.onDecoy = null;
-  $('cTimer').classList.add('hidden'); $('bossBar').classList.add('hidden'); combat.clear(); combat.hittables.length = 0;
+  $('cTimer').classList.add('hidden'); $('bossBar').classList.add('hidden'); combat.clear(); combat.hittables.length = 0; syncShrines();
   if (player.dead) return;
   if (!win) { sfx.bad(); toast('Trial failed\nReturn when you are ready'); player.teleport(s.x, s.z + 11); return; }
   const first = !S.seals.includes(s.id), reward = first ? 60 + S.seals.length * 12 : 15;
@@ -221,7 +231,7 @@ function die() {
 const KEY = 'thirteen-seals:save';
 function save() { try { S.pos = { x: player.pos.x, z: player.pos.z }; localStorage.setItem(KEY, JSON.stringify({ v: 1, ...S })); } catch { /* storage full or blocked: keep playing */ } }
 function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch { } return null; }
-function syncShrines() { SHRINES.forEach((s, k) => { world.state[k].cleared = S.seals.includes(s.id); world.state[k].known = S.known.includes(s.id) || S.visited.includes(s.id); }); world.refreshShrines(); }
+function syncShrines() { SHRINES.forEach((s, k) => { world.state[k].cleared = S.seals.includes(s.id); world.state[k].known = (S.known.includes(s.id) || S.visited.includes(s.id)) && challenge?.s !== s; }); world.refreshShrines(); }
 
 // ---------- pause ----------
 let mode = 'title', paused = false;
@@ -287,7 +297,7 @@ function updatePlayer(dt) {
       player.charging = false;
       if (player.fireCd <= 0) {
         const dx = aim.x - p.x, dz = aim.z - p.z, l = Math.hypot(dx, dz) || 1, c = player.charge;
-        combat.fire(p.x + dx / l, p.y + 1.2, p.z + dz / l, dx / l, dz / l, c, st.dmg * (1 + c * 2.2)); sfx.throw(c); player.fireCd = 0.16; shake = Math.max(shake, c * 0.15);
+        combat.fire(p.x + dx / l, p.y + 1.2, p.z + dz / l, dx / l, dz / l, c, st.dmg * (1 + c * 2.2)); sfx.throw(c); player.fireCd = 0.28; // slower taps so a charged throw out-damages spam shake = Math.max(shake, c * 0.15);
       }
       player.charge = 0;
     }
@@ -295,7 +305,13 @@ function updatePlayer(dt) {
   hero.root.position.copy(p); hero.root.rotation.y = player.facing;
   hero.root.visible = !(player.invuln > 0 && Math.floor(t * 20) % 2) && !player.dead;
   animateHero(hero, t, Math.hypot(player.vel.x, player.vel.z), player.charging ? player.charge : 0, player.dashing);
-  if (hero.model) { const sp2 = Math.hypot(player.vel.x, player.vel.z); hero.model.rotation.z = Math.sin(t * 11) * 0.06 * Math.min(1, sp2 / 6); }
+  if (hero.rig) { // blend rest pose -> walk -> run by ground speed
+    const sp2 = player.dashing ? 12 : Math.hypot(player.vel.x, player.vel.z), r = hero.rig;
+    const wW = Math.min(1, sp2 / 2) * (1 - Math.min(1, Math.max(0, (sp2 - 5) / 3))), rW = Math.min(1, Math.max(0, (sp2 - 5) / 3));
+    r.walk.setEffectiveWeight(wW); r.run.setEffectiveWeight(rW); r.mixer.update(dt * (0.6 + sp2 / 10));
+    hero.body.position.y = 0; hero.body.rotation.x = player.dashing ? 0.25 : 0;
+    if (hero.auraK) hero.aura.scale.multiplyScalar(hero.auraK);
+  }
 }
 
 function updateWorldState() {
@@ -395,5 +411,6 @@ combat.clear(); combat.update(0.016, 0, player);
 renderer.setAnimationLoop(frame);
 setText('loadNote', '');
 started.then(() => og.ready());
+setTimeout(() => loadGLB('golem').catch(() => {}), 3000); // warm the boss model off the critical path
 // dev-only hook for tests and trial authors; stripped from production builds
 if (import.meta.env.DEV) window.__game = { THREE, scene, camera, player, combat, S, SHRINES, startTrial, endTrial, keys, begin };
