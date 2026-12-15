@@ -304,7 +304,7 @@ combat.onKill = e => { if (!challenge && Math.random() < 0.05 && giveCard(Object
 
 // ---------- camera + loop ----------
 const camPos = new THREE.Vector3(0, 30, 50), camLook = new THREE.Vector3(), tmp = new THREE.Vector3();
-let shake = 0, zoom = 1;
+let shake = 0, zoom = 1, cine = null;
 canvas.addEventListener('wheel', e => { zoom = Math.min(1.8, Math.max(0.5, zoom + Math.sign(e.deltaY) * 0.08)); }, { passive: true });
 const clock = new THREE.Clock(); let t = 0, fpsAcc = 0, fpsN = 0, saveT = 0, mapT = 0;
 const mm = $('minimap').getContext('2d');
@@ -420,6 +420,7 @@ function frame() {
   // camera
   const p = player.pos;
   if (mode === 'title') { camPos.set(Math.sin(t * 0.05) * 120, 70, Math.cos(t * 0.05) * 120); camLook.set(0, 0, 0); }
+  else if (cine) cine(camPos, camLook, t, dt); // dev-only scripted camera for trailers
   else { // orbit behind the hero, look a little ahead so the crosshair sits in front of them
     const d = 10 * zoom, cp = Math.cos(camPitch);
     camLook.set(p.x - Math.sin(camYaw) * 5, p.y + 2.6, p.z - Math.cos(camYaw) * 5);
@@ -473,4 +474,5 @@ setText('loadNote', '');
 started.then(() => og.ready());
 setTimeout(() => loadGLB('golem').catch(() => {}), 3000); // warm the boss model off the critical path
 // dev-only hook for tests and trial authors; stripped from production builds
-if (import.meta.env.DEV) window.__game = { renderer, sun, THREE, scene, camera, player, combat, S, SHRINES, startTrial, endTrial, keys, begin };
+if (import.meta.env.DEV) window.__game = { renderer, sun, THREE, scene, camera, player, combat, S, SHRINES, startTrial, endTrial, keys, begin, heightAt,
+  setCine: f => { cine = f; }, cam: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; } } };

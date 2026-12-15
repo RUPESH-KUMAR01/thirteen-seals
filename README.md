@@ -4,7 +4,7 @@ An island of thirteen trials. Win every seal. Leave as a legend.
 
 [![Thirteen Seals gameplay](docs/gameplay.gif)](docs/gameplay.mp4)
 
-▶ **[Watch the full gameplay video (41 s, MP4)](docs/gameplay.mp4)**
+▶ **[Watch the trailer (47 s, 1080p MP4)](docs/gameplay.mp4)**, captured in-game at the Max graphics level on a laptop RTX 3050.
 
 A 3D action-adventure for the browser, made for OpenGame Game Jam #1. Explore one island, fight its monsters with thrown aura blades, buy cards in three market towns, and win the seal at each of thirteen shrines. Twelve seals open the way to the Guardian.
 
@@ -46,6 +46,17 @@ Bought at the markets in Haven, Saltmere Port and Highrest. Hold up to six.
 | M | Mute |
 
 Progress saves in the browser automatically.
+
+## Graphics levels
+
+Pick one in the pause menu (Esc → Graphics). On a first visit the game chooses Max on a dedicated NVIDIA or Radeon GPU, and Standard otherwise.
+
+| Level | Props | Shadows | Intel UHD iGPU, 1080p | RTX 3050 laptop, 1080p |
+|---|---|---|---|---|
+| Standard | colour-baked models near you, simple stand-ins far away | 2048 | 60 fps | 60 fps |
+| High | detailed models near you, standard ones far away | 3072 | ~37 fps | |
+| Ultra | detailed models everywhere | 4096 | ~33 fps | |
+| Max | the original textured Meshy props near you, detailed ones far away | 4096 | 8–20 fps | 60 fps |
 
 ## Run it locally
 
