@@ -19,7 +19,7 @@ const KINDS = {
       colGeo(new THREE.ConeGeometry(0.22, 0.9, 5).rotateX(1.2).translate(-0.5, 1.9, 1.0), 0xfff4d6), colGeo(new THREE.ConeGeometry(0.22, 0.9, 5).rotateX(1.2).translate(0.5, 1.9, 1.0), 0xfff4d6),
       colGeo(new THREE.SphereGeometry(0.14, 5, 4).translate(-0.4, 1.4, 1.12), 0xff3030), colGeo(new THREE.SphereGeometry(0.14, 5, 4).translate(0.4, 1.4, 1.12), 0xff3030),
       ...[[-0.55, -0.7], [0.55, -0.7], [-0.55, 0.7], [0.55, 0.7]].map(([x, z]) => colGeo(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 5).translate(x, 0.35, z), 0x3a2f4a))]) },
-  wisp: { r: 0.9, hp: 5, speed: 5, dmg: 9, gold: 6, color: 0x6ad8ff, fly: 2.6,
+  wisp: { r: 0.9, hp: 5, speed: 5, dmg: 9, gold: 6, color: 0x6ad8ff, fly: 1.2,
     geo: () => mergeGeometries([colGeo(new THREE.IcosahedronGeometry(0.8, 1), 0xffffff), colGeo(new THREE.ConeGeometry(0.5, 1.2, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.9), 0xd6f6ff),
       colGeo(new THREE.SphereGeometry(0.15, 5, 4).translate(-0.28, 0.15, 0.7), 0x101018), colGeo(new THREE.SphereGeometry(0.15, 5, 4).translate(0.28, 0.15, 0.7), 0x101018)]) },
   target: { r: 1.2, hp: 1, speed: 0, dmg: 0, gold: 0, color: 0x9bff6a, fly: 1.6, still: true,
@@ -44,7 +44,7 @@ export function createCombat(scene) {
     mesh.geometry = geometry; mesh.material = toon(0xffffff, { map }); KINDS[k].color = 0xffffff;
     for (const p of pools[k]) if (p.alive && !p.decoy) p.tint = 0xffffff;
   }).catch(() => {});
-  swapStatic('slime', 'slime', 1.9); swapStatic('wisp', 'wisp', 2.3);
+  swapStatic('slime', 'slime', 1.9); swapStatic('wisp', 'wisp', 1.6);
   loadGLB('boar').then(g => {
     const { k, y } = fit(g.scene, 1.6), clip = g.animations.find(a => /run/i.test(a.name)) || g.animations[0];
     rigs.horn = Array.from({ length: 14 }, () => {
