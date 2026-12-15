@@ -149,14 +149,18 @@ export function buildWorld(scene) {
   sky.renderOrder = -1; scene.add(sky);
 
   // decor: trees, pines, rocks, tufts placed by rule, all instanced
-  const r = rng(1337), trees = [], pines = [], rocks = [], tufts = [], palms = [];
-  const nearSite = (x, z, pad) => SITES.some(s => Math.hypot(x - s.x, z - s.z) < s.r + pad);
+  const r = rng(1337), trees = [], pines = [], rocks = [], tufts = [], palms = [], bushes = [];
+  // each shrine's landmark prop stands 19 m out on the side facing the island centre
+  const propAt = sh => { const a = Math.atan2(-sh.z, -sh.x); return [sh.x + Math.cos(a) * 19, sh.z + Math.sin(a) * 19]; };
+  const PROPS = SHRINES.map(propAt);
+  const nearSite = (x, z, pad) => SITES.some(s => Math.hypot(x - s.x, z - s.z) < s.r + pad) || PROPS.some(([px, pz]) => Math.hypot(x - px, z - pz) < 5 + pad);
   for (let k = 0; k < 9000 && (trees.length + pines.length < 900 || rocks.length < 220); k++) {
     const x = (r() - 0.5) * 460, z = (r() - 0.5) * 460, h = heightAt(x, z);
     if (h > 1.1 && h < 3 && palms.length < 170 && !nearSite(x, z, 4) && onRoad(x, z) > 3.5) { palms.push([x, h, z, 0.8 + r() * 0.5, r() * 6.28]); continue; }
     if (h < 1.8 || nearSite(x, z, 4) || onRoad(x, z) < 3.5) continue;
     const f = fbm(x * 0.02 + 40, z * 0.02);
     if (r() < 0.18 && rocks.length < 220) rocks.push([x, h, z, 0.7 + r() * 1.6, r() * 6.28]);
+    else if (f > 0.38 && f <= 0.47 && h < 10 && bushes.length < 260 && r() < 0.5) bushes.push([x, h, z, 0.8 + r() * 0.6, r() * 6.28]);
     else if (f > 0.47 && h < 16) (h > 8 || r() < 0.3 ? pines : trees).push([x, h, z, 0.8 + r() * 0.7, r() * 6.28]);
   }
   for (let k = 0; k < 3000 && tufts.length < 1600; k++) {
@@ -187,9 +191,10 @@ export function buildWorld(scene) {
   const swap = (meshes, name, size, axis = 'y') => loadGLB(name).then(gl => {
     const { geometry, map, vertexColors } = bakeStatic(gl, size, axis), mat = vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map });
     for (const m of meshes) { m.hi = { geometry, material: mat }; m.near = false; lods.push(m); }
-  }).catch(() => {});
+  }).catch(e => console.warn(e));
   swap(inst(treeGeo, trees, true, 0.6), 'tree_broadleaf', 6.2); swap(inst(pineGeo, pines, true, 0.5), 'tree_pine', 7.5);
   swap(inst(pineGeo, palms, true, 0.4), 'tree_palm', 7); swap(inst(rockGeo, rocks, true, 0.9, 0.3), 'rock', 1.5);
+  swap(inst(P(new THREE.IcosahedronGeometry(0.8, 0).translate(0, 0.6, 0), 0x4f9a3c), bushes, true, 0, 0.05), 'bush', 1.4);
   inst(tuftGeo, tufts, false, 0, 0.1, 1e4); // tufts are tiny: one draw call for all
   const NEAR = 95, lodAt = (x, z) => {
     for (const m of lods) {
@@ -211,6 +216,18 @@ export function buildWorld(scene) {
     }
   }
   const stoneMesh = new THREE.Mesh(mergeGeometries(stone), flatMat); stoneMesh.castShadow = stoneMesh.receiveShadow = true; scene.add(stoneMesh);
+  // each shrine's landmark prop: 19 m out (trial rings reach 16 m), on the side facing the island centre
+  const PROP_H = { chess: 3, rps: 3.5, memory: 5, arena: 6, gallery: 4.5, maze: 6, blackjack: 5, rhythm: 3, slide: 5, dodge: 4.5, race: 6, mines: 3.5, boss: 6 };
+  for (const sh of SHRINES) {
+    const [x, z] = propAt(sh), y = heightAt(x, z);
+    addCollider(x, z, 2);
+    loadGLB('prop_' + (sh.id === 'boss' ? 'throne' : sh.id)).then(gl => {
+      const { geometry, map, vertexColors } = bakeStatic(gl, PROP_H[sh.id]);
+      const m = new THREE.Mesh(geometry, vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }));
+      // front faces the island centre, where players arrive from
+      m.position.set(x, y - 0.1, z); m.rotation.y = Math.atan2(x - sh.x, z - sh.z); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); scene.add(m);
+    }).catch(e => console.warn(e));
+  }
 
   const crystals = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1.4, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), SHRINES.length);
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -255,7 +272,7 @@ export function buildWorld(scene) {
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       list.forEach((h, i) => { const k = height * h.w / 5; m4.compose(new THREE.Vector3(h.x, h.y - 0.05, h.z), q.setFromEuler(e.set(0, h.ry, 0)), new THREE.Vector3(k, k, k)); im.setMatrixAt(i, m4); });
       im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); stand.visible = false;
-    }).catch(() => {});
+    }).catch(e => console.warn(e));
   };
   kit(houseParts, houses, 'cottage', 6); kit(stallParts, stalls, 'stall', 4.2);
   scene.add(new THREE.Mesh(mergeGeometries(lamp), new THREE.MeshBasicMaterial({ vertexColors: true })));
