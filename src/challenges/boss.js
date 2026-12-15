@@ -2,6 +2,7 @@
 // Draw calls: torso+hull, head+hull, eye, core, core glow, fists+hull (instanced), decals (instanced), charge line = 11.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from '../hero.js';
+import { loadGLB, bakeStatic } from '../models.js';
 
 const NAME = 'The Guardian', MAX_HP = 600, BODY_R = 2.3, ARENA_R = 20;
 
@@ -70,6 +71,16 @@ export default function create(ctx) {
   const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), coreMat); core.position.set(0, 4.25, 1.35); root.add(core);
   const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), glowMat); core.add(glow);
 
+  // the creator's Meshy golem replaces the primitive torso/head when it is loaded (preloaded at boot, so usually instant)
+  let golem = null;
+  loadGLB('golem').then(g => {
+    if (disposed) return;
+    const { geometry, map } = bakeStatic(g, 7.2), gm = toon(0xffffff, { map, transparent: true });
+    golem = new THREE.Mesh(geometry, gm); golem.castShadow = true;
+    golem.onBeforeRender = () => { gm.color.copy(stoneMat.color); gm.emissive.copy(stoneMat.emissive); gm.opacity = stoneMat.opacity; };
+    torso.visible = head.visible = false; body.add(golem);
+  }).catch(() => {});
+  let disposed = false;
   const fistMesh = new THREE.InstancedMesh(fistGeo, stoneMat, 2); fistMesh.castShadow = true; fistMesh.frustumCulled = false;
   const fistHull = new THREE.InstancedMesh(fistGeo, hullMat, 2); fistHull.instanceMatrix = fistMesh.instanceMatrix; fistHull.frustumCulled = false;
   scene.add(fistMesh, fistHull);
@@ -286,6 +297,7 @@ export default function create(ctx) {
       scene.remove(root, fistMesh, fistHull, decals, line);
       for (const g of [torsoGeo, headGeo, fistGeo, decalGeo, eye.geometry, core.geometry, glow.geometry, line.geometry]) g.dispose();
       for (const m of [stoneMat, hullMat, eyeMat, coreMat, glowMat, decalMat, lineMat]) m.dispose();
+      disposed = true; if (golem) { golem.geometry.dispose(); golem.material.dispose(); }
       fistMesh.dispose(); fistHull.dispose(); decals.dispose();
       boss.alive = false; player.collide = null;
     },
