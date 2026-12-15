@@ -61,6 +61,7 @@ const stats = () => ({ dmg: 1.6 * (1 + 0.25 * S.up.power), chargeTime: 0.75 * 0.
 const applyMaxHp = () => { player.maxHp = 100 + 25 * S.up.vigor; };
 
 // swap the stand-in for the creator's model when it arrives; the stand-in keeps the hand glow
+const IDLE_T = 0;
 loadGLB('hero').then(g => {
   const m = g.scene, { k, y } = fit(m, 2.4); m.scale.setScalar(k); m.position.y = y;
   let hand = null;
@@ -70,8 +71,10 @@ loadGLB('hero').then(g => {
   else { hero.armR.visible = true; hero.armR.material.visible = false; hero.armR.children.forEach(c => { if (c !== hero.aura) c.visible = false; }); }
   const mixer = new THREE.AnimationMixer(m), clip = n => g.animations.find(a => new RegExp(n, 'i').test(a.name));
   const walk = mixer.clipAction(clip('walk') || g.animations[0]), run = mixer.clipAction(clip('run') || g.animations[0]);
+  // no idle clip: stand in a frozen mid-stride frame of the walk (feet together, arms down) instead of the A-pose
+  const wc = clip('walk') || g.animations[0], idle = mixer.clipAction(wc.clone()); idle.play(); idle.time = wc.duration * IDLE_T; idle.timeScale = 0;
   walk.play(); run.play(); walk.setEffectiveWeight(0); run.setEffectiveWeight(0);
-  hero.rig = { mixer, walk, run }; hero.model = m; hero.body.add(m);
+  hero.rig = { mixer, walk, run, idle }; hero.model = m; hero.body.add(m);
 }).catch(() => {});
 
 loadGLB('merchant').then(g => {
@@ -352,7 +355,7 @@ function updatePlayer(dt) {
   if (hero.rig) { // blend rest pose -> walk -> run by ground speed
     const sp2 = player.dashing ? 12 : Math.hypot(player.vel.x, player.vel.z), r = hero.rig;
     const wW = Math.min(1, sp2 / 2) * (1 - Math.min(1, Math.max(0, (sp2 - 5) / 3))), rW = Math.min(1, Math.max(0, (sp2 - 5) / 3));
-    r.walk.setEffectiveWeight(wW); r.run.setEffectiveWeight(rW); r.mixer.update(dt * (0.6 + sp2 / 10));
+    r.walk.setEffectiveWeight(wW); r.run.setEffectiveWeight(rW); r.idle.setEffectiveWeight(Math.max(0, 1 - wW - rW)); r.mixer.update(dt * (0.6 + sp2 / 10));
     hero.body.position.y = 0; hero.body.rotation.x = player.dashing ? 0.25 : 0;
     if (hero.auraK) hero.aura.scale.multiplyScalar(hero.auraK);
   }
