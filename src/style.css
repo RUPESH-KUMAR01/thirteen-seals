@@ -88,3 +88,6 @@ kbd { background:#1c2b47; border:1px solid #39507a; border-radius:4px; padding:1
 .rps { display:flex; gap:14px; } .rps button { font-size:42px; padding:10px 22px; }
 .duelist { font-size:16px; padding:10px 14px; border:1px dashed var(--line); border-radius:8px; max-width:520px; text-align:center; font-style:italic; }
 canvas.rhythm { background:#0a1020; border:1px solid var(--line); border-radius:8px; }
+#crosshair { position:absolute; left:50%; top:50%; width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid rgba(95,246,255,.85); border-radius:50%;
+  box-shadow:0 0 6px rgba(0,0,0,.6); }
+#crosshair::after { content:''; position:absolute; left:50%; top:50%; width:4px; height:4px; margin:-2px 0 0 -2px; background:#fff; border-radius:50%; }

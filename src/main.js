@@ -5,7 +5,7 @@ import { makeHero, animateHero, toon } from './hero.js';
 import { createCombat } from './combat.js';
 import { TOWNS, SHRINES, CARDS, HAND_SIZE, UPGRADES, upgradePrice } from './data.js';
 import { unlock, sfx, toggleMute, setHostMute, startMusic, musicTick } from './audio.js';
-import { $, setText, setStyle, openPanel, closePanel, panelOpen, toast, flash } from './ui.js';
+import { $, setText, setStyle, openPanel, closePanel, panelOpen, toast, flash, onPanelClosed } from './ui.js';
 import { BOARD } from './challenges/board.js';
 import { loadGLB, bakeStatic, fit } from './models.js';
 import { ACTION } from './challenges/index.js';
@@ -81,8 +81,12 @@ loadGLB('merchant').then(g => {
 }).catch(() => {});
 
 // ---------- input ----------
-const keys = new Set(), mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), aim = new THREE.Vector3();
-let lmb = false;
+const keys = new Set(), aim = new THREE.Vector3(), fwd = new THREE.Vector2(0, -1), right = new THREE.Vector2(1, 0);
+let lmb = false, camYaw = 0, camPitch = 0.42, lockFailed = false, faceT = 0;
+const SENS_KEY = 'thirteen-seals:sens';
+let sens = (() => { try { return +localStorage.getItem(SENS_KEY) || 1; } catch { return 1; } })();
+const locked = () => document.pointerLockElement === canvas;
+const lock = () => { if (mode === 'play' && !locked()) canvas.requestPointerLock?.()?.catch?.(() => {}); };
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); unlock();
   if (k === 'escape') { if (panelOpen()) { if (!boardActive) closePanel(); } else if (mode === 'play') pauseMenu(); return; }
@@ -94,16 +98,37 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => { keys.clear(); lmb = false; });
-canvas.addEventListener('pointermove', e => { mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); });
-canvas.addEventListener('pointerdown', e => { unlock(); if (mode !== 'play') return; if (e.button === 0) lmb = true; if (e.button === 2) dash(); });
+// mouse orbits the camera; without pointer lock (blocked frame) it still turns while the cursor moves over the game
+addEventListener('mousemove', e => {
+  if (mode !== 'play' || panelOpen() || (!locked() && !lockFailed)) return;
+  camYaw -= e.movementX * 0.0026 * sens; camPitch = Math.min(1.15, Math.max(0.08, camPitch + e.movementY * 0.0022 * sens));
+});
+canvas.addEventListener('pointerdown', e => {
+  unlock(); if (mode !== 'play') return;
+  if (!locked() && !lockFailed) { lock(); return; } // first click only captures the mouse
+  if (e.button === 0) lmb = true; if (e.button === 2) dash();
+});
+document.addEventListener('pointerlockerror', () => { lockFailed = true; });
+document.addEventListener('pointerlockchange', () => {
+  $('crosshair').classList.toggle('hidden', !locked() && !lockFailed);
+  if (locked() && panelOpen()) { document.exitPointerLock(); return; } // a lock that landed after a menu opened
+  if (!locked() && mode === 'play' && !panelOpen() && !player.dead) pauseMenu();
+});
+onPanelClosed(() => { if (mode === 'play' && !panelOpen()) lock(); });
 addEventListener('pointerup', e => { if (e.button === 0) lmb = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
+const move = new THREE.Vector2();
+function readMove() { // WASD relative to where the camera looks
+  const sx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+  const sf = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+  move.set(right.x * sx + fwd.x * sf, right.y * sx + fwd.y * sf); const l = move.length(); if (l) move.divideScalar(l);
+  return l > 0;
+}
 function dash() {
   if (player.dashCd > 0 || player.dead || player.speedMul === 0) return; // speedMul 0 = frozen by a trial
-  let dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), dz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
-  if (!dx && !dz) { dx = Math.sin(player.facing); dz = Math.cos(player.facing); }
-  const l = Math.hypot(dx, dz); player.dashDir.set(dx / l, dz / l); player.dashT = 0.2; player.dashCd = stats().dashCd; sfx.dash();
+  if (!readMove()) move.set(Math.sin(player.facing), Math.cos(player.facing));
+  player.dashDir.copy(move); player.dashT = 0.2; player.dashCd = stats().dashCd; sfx.dash();
   combat.burst(player.pos.x, player.pos.y + 1, player.pos.z, 0x5ff6ff, 16, 6, 0.5, 0.4);
 }
 
@@ -239,9 +264,11 @@ function pauseMenu() {
   paused = true; lmb = false;
   const box = openPanel(`<h2>Paused</h2><p class="sub">Seals ${S.seals.length}/13 · Gold ${S.gold}</p>
     <p><kbd>WASD</kbd> move · <kbd>Hold LMB</kbd> charge and release to throw · <kbd>Space</kbd>/<kbd>RMB</kbd> dash · <kbd>E</kbd> interact · <kbd>1-6</kbd> cards · <kbd>M</kbd> mute</p>
-    <p class="sub">A fully charged blade pierces every monster in its path.</p>
+    <p class="sub">A fully charged blade pierces every monster in its path. Move the mouse to turn the camera.</p>
+    <label>Mouse sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="${sens}"></label>
     <div class="actions"><button id="rs">Resume</button></div>`, () => { paused = false; });
   box.querySelector('#rs').onclick = closePanel;
+  box.querySelector('#sens').oninput = e => { sens = +e.target.value; try { localStorage.setItem(SENS_KEY, String(sens)); } catch { } };
 }
 og.onPause?.(p => { if (p && mode === 'play' && !panelOpen()) pauseMenu(); });
 og.audio?.onHostMute?.(m => setHostMute(m));
@@ -266,16 +293,15 @@ combat.onKill = e => { if (!challenge && Math.random() < 0.05 && giveCard(Object
 // ---------- camera + loop ----------
 const camPos = new THREE.Vector3(0, 30, 50), camLook = new THREE.Vector3(), tmp = new THREE.Vector3();
 let shake = 0, zoom = 1;
-canvas.addEventListener('wheel', e => { zoom = Math.min(1.5, Math.max(0.65, zoom + Math.sign(e.deltaY) * 0.08)); }, { passive: true });
+canvas.addEventListener('wheel', e => { zoom = Math.min(1.8, Math.max(0.5, zoom + Math.sign(e.deltaY) * 0.08)); }, { passive: true });
 const clock = new THREE.Clock(); let t = 0, fpsAcc = 0, fpsN = 0, saveT = 0, mapT = 0;
 const mm = $('minimap').getContext('2d');
 
 function updatePlayer(dt) {
   const st = stats(), p = player.pos;
   player.invuln -= dt; player.shield -= dt; player.dashCd -= dt; player.fireCd -= dt;
-  let mx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-  let mz = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-  const ml = Math.hypot(mx, mz); if (ml) { mx /= ml; mz /= ml; }
+  fwd.set(-Math.sin(camYaw), -Math.cos(camYaw)); right.set(-fwd.y, fwd.x);
+  const moving = readMove(), mx = move.x, mz = move.y;
   const sp = st.speed * player.speedMul * (player.charging ? 0.65 : 1);
   if (player.dashT > 0) { player.dashT -= dt; player.vel.x = player.dashDir.x * 32; player.vel.z = player.dashDir.y * 32; player.dashing = true; }
   else { player.dashing = false; player.vel.x += (mx * sp - player.vel.x) * Math.min(1, dt * 12); player.vel.z += (mz * sp - player.vel.z) * Math.min(1, dt * 12); }
@@ -286,18 +312,17 @@ function updatePlayer(dt) {
   player.collide?.(p); // trials may add their own walls
   p.y = player.floorY ?? heightAt(p.x, p.z);
 
-  // aim at the mouse on a plane at chest height
-  ray.setFromCamera(mouse, camera); aimPlane.constant = -(p.y + 1.2);
-  if (ray.ray.intersectPlane(aimPlane, aim)) {
-    const want = Math.atan2(aim.x - p.x, aim.z - p.z); let dr = want - player.facing; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); player.facing += dr * Math.min(1, dt * 18);
-  }
+  // blades fly where the camera looks; the hero faces that way while throwing, otherwise where it runs
+  aim.set(p.x + fwd.x * 30, p.y, p.z + fwd.y * 30); faceT -= dt;
+  const want = player.charging || faceT > 0 ? Math.atan2(fwd.x, fwd.y) : moving ? Math.atan2(mx, mz) : null;
+  if (want !== null) { let dr = want - player.facing; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); player.facing += dr * Math.min(1, dt * 14); }
   if (!player.noAttack && !player.dead) {
     if (lmb) { if (!player.charging) { player.charging = true; player.charge = 0; } player.charge = Math.min(1, player.charge + dt / st.chargeTime); if (player.charge >= 1 && Math.random() < 0.3) combat.burst(p.x, p.y + 1.4, p.z, 0x5ff6ff, 1, 3, 0.4, 0.3); }
     else if (player.charging) {
       player.charging = false;
       if (player.fireCd <= 0) {
         const dx = aim.x - p.x, dz = aim.z - p.z, l = Math.hypot(dx, dz) || 1, c = player.charge;
-        combat.fire(p.x + dx / l, p.y + 1.2, p.z + dz / l, dx / l, dz / l, c, st.dmg * (1 + c * 2.2)); sfx.throw(c); player.fireCd = 0.28; // slower taps so a charged throw out-damages spam shake = Math.max(shake, c * 0.15);
+        combat.fire(p.x + dx / l, p.y + 1.2, p.z + dz / l, dx / l, dz / l, c, st.dmg * (1 + c * 2.2)); sfx.throw(c); player.fireCd = 0.28; /* slower taps so a charged throw out-damages spam */ shake = Math.max(shake, c * 0.15); faceT = 0.35;
       }
       player.charge = 0;
     }
@@ -367,7 +392,13 @@ function frame() {
   // camera
   const p = player.pos;
   if (mode === 'title') { camPos.set(Math.sin(t * 0.05) * 120, 70, Math.cos(t * 0.05) * 120); camLook.set(0, 0, 0); }
-  else { tmp.set(p.x, p.y + 19 * zoom, p.z + 15 * zoom); camPos.lerp(tmp, 1 - Math.exp(-dt * 8)); camLook.set(p.x, p.y + 1, p.z); }
+  else { // orbit behind the hero, look a little ahead so the crosshair sits in front of them
+    const d = 10 * zoom, cp = Math.cos(camPitch);
+    camLook.set(p.x - Math.sin(camYaw) * 5, p.y + 2.6, p.z - Math.cos(camYaw) * 5);
+    tmp.set(p.x + Math.sin(camYaw) * cp * d, p.y + 1.6 + Math.sin(camPitch) * d, p.z + Math.cos(camYaw) * cp * d);
+    const floor = (player.floorY ?? heightAt(tmp.x, tmp.z)) + 1.2; if (tmp.y < floor) tmp.y = floor; // never dip under the ground
+    camPos.lerp(tmp, 1 - Math.exp(-dt * 18));
+  }
   camera.position.copy(camPos);
   if (shake > 0) { shake -= dt; camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; }
   camera.lookAt(camLook);
@@ -396,6 +427,7 @@ function begin(fresh) {
   applyMaxHp(); player.hp = player.maxHp; syncShrines(); renderHand();
   const sp = fresh || !S.pos ? { x: 0, z: 34 } : S.pos; player.teleport(sp.x, sp.z);
   mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden');
+  camYaw = 0; camPitch = 0.42; camPos.set(player.pos.x, player.pos.y + 6, player.pos.z + 10); lock();
   if (fresh) setTimeout(() => toast('Thirteen shrines. Thirteen seals.\nFollow the light beams.', 4), 600);
 }
 $('btnNew').onclick = () => begin(true);
