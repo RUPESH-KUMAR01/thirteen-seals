@@ -204,7 +204,7 @@ export function buildWorld(scene) {
   };
 
   // shrines (static stone, merged) + crystals + beams (instanced, coloured per shrine)
-  const stone = [];
+  const stone = [], flameAt = [];
   for (const s of SHRINES) {
     stone.push(P(place(new THREE.CylinderGeometry(9, 10, 1.2, 12), s.x, s.y - 0.4, s.z), 0xcfc7b4));
     stone.push(P(place(new THREE.CylinderGeometry(4, 4.6, 0.8, 8), s.x, s.y + 0.4, s.z), 0xe2dccb));
@@ -212,10 +212,30 @@ export function buildWorld(scene) {
       const a = k / 6 * Math.PI * 2, px = s.x + Math.cos(a) * 8, pz = s.z + Math.sin(a) * 8;
       stone.push(P(place(new THREE.BoxGeometry(1.1, 5 + (k % 2) * 1.5, 1.1), px, s.y + 2.5, pz, -a), 0xbab09a));
       stone.push(P(place(new THREE.BoxGeometry(1.6, 0.5, 1.6), px, s.y + 5.3 + (k % 2) * 1.5, pz, -a), 0xd8cfb8));
+      flameAt.push([px, s.y + 5.55 + (k % 2) * 1.5, pz]);
       addCollider(px, pz, 0.9);
     }
   }
   const stoneMesh = new THREE.Mesh(mergeGeometries(stone), flatMat); stoneMesh.castShadow = stoneMesh.receiveShadow = true; scene.add(stoneMesh);
+  // a blue flame on every pillar: one instanced lathe, flicker done in the vertex shader (no lights, one draw call)
+  const flameProfile = [[0, 0], [0.32, 0.08], [0.42, 0.3], [0.32, 0.7], [0.13, 1.05], [0, 1.4]].map(([x, y]) => new THREE.Vector2(x * 1.5, y * 1.5));
+  const flameMat = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false,
+    vertexShader: `uniform float t; varying float vy;
+      void main() {
+        vec3 p = position; vec4 o = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); float ph = o.x * 0.7 + o.z * 1.3, h = p.y / 2.1;
+        p.xz *= 1.0 + 0.15 * sin(t * 9.0 + ph + p.y * 4.0);
+        p.x += sin(t * 7.0 + ph + p.y * 3.0) * 0.1 * h; p.z += cos(t * 6.1 + ph + p.y * 2.5) * 0.1 * h;
+        p.y *= 1.0 + 0.2 * sin(t * 5.3 + ph); vy = h;
+        gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `varying float vy;
+      void main() { gl_FragColor = vec4(mix(vec3(0.8, 0.97, 1.0), vec3(0.12, 0.42, 1.0), smoothstep(0.0, 0.8, vy)), 0.92 - vy * 0.55); }`,
+  });
+  const flames = new THREE.InstancedMesh(new THREE.LatheGeometry(flameProfile, 8), flameMat, flameAt.length);
+  flameAt.forEach(([x, y, z], k) => flames.setMatrixAt(k, new THREE.Matrix4().makeTranslation(x, y, z)));
+  flames.computeBoundingSphere(); scene.add(flames);
+
   // each shrine's landmark prop: 19 m out (trial rings reach 16 m), on the side facing the island centre
   const PROP_H = { chess: 3, rps: 3.5, memory: 5, arena: 6, gallery: 4.5, maze: 6, blackjack: 5, rhythm: 3, slide: 5, dodge: 4.5, race: 6, mines: 3.5, boss: 6 };
   for (const sh of SHRINES) {
@@ -303,7 +323,7 @@ export function buildWorld(scene) {
   return {
     water, sky, map, state, refreshShrines,
     update(t, cam) {
-      water.material.uniforms.t.value = t; if (cam) lodAt(cam.x, cam.z);
+      water.material.uniforms.t.value = t; flameMat.uniforms.t.value = t; if (cam) lodAt(cam.x, cam.z);
       for (let k = 0; k < SHRINES.length; k++) {
         const s = SHRINES[k];
         m4.compose(v3.set(s.x, s.y + 4 + Math.sin(t * 1.6 + k) * 0.5, s.z), q.setFromAxisAngle(UP, t * 0.8 + k), one);
