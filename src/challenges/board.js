@@ -1,6 +1,6 @@
 // DOM trials. Each takes (root element, finish(win)) and returns a cleanup function.
 import { sfx } from '../audio.js';
-import { initial, legal, play, status, inCheck, bestMove } from './chess-engine.js';
+import { initial, legal, play, status, inCheck } from './chess-engine.js';
 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const el = (root, sel) => root.querySelector(sel);
@@ -9,7 +9,8 @@ const el = (root, sel) => root.querySelector(sel);
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 export function chess(root, finish) {
   let st = initial(), sel = -1, targets = [], last = null, thinking = false, timer = 0, over = false;
-  root.innerHTML = `<div class="gameArea"><div class="gstatus" id="cs"></div><div class="chess" id="cb"></div><div class="gstatus" id="ch">Checkmate the Board Keeper to win. Pawns promote to queens.</div></div>`;
+  const worker = new Worker(new URL('./chess-worker.js', import.meta.url), { type: 'module' }); // 3-ply search, ~0.2-1 s
+  root.innerHTML = `<div class="gameArea"><div class="gstatus" id="cs"></div><div class="chess" id="cb"></div><div class="gstatus" id="ch">Checkmate the Board Keeper to win. It looks three moves ahead. Pawns promote to queens.</div></div>`;
   const cb = el(root, '#cb'), cells = [];
   for (let i = 0; i < 64; i++) { const d = document.createElement('div'); d.onclick = () => click(i); cb.appendChild(d); cells.push(d); }
   const draw = () => {
@@ -37,7 +38,9 @@ export function chess(root, finish) {
     if (m) {
       move(m); if (end()) return;
       thinking = true; draw();
-      timer = setTimeout(() => { move(bestMove(st)); thinking = false; if (!end()) draw(); }, 380); // let the board repaint first
+      const asked = performance.now();
+      worker.onmessage = e => { timer = setTimeout(() => { move(e.data); thinking = false; if (!end()) draw(); }, Math.max(0, 380 - (performance.now() - asked))); };
+      worker.postMessage(st);
       return;
     }
     const p = st.b[i];
@@ -46,7 +49,7 @@ export function chess(root, finish) {
     draw();
   };
   draw();
-  return () => clearTimeout(timer);
+  return () => { clearTimeout(timer); worker.terminate(); };
 }
 
 // ---------- rock / paper / blade ----------
