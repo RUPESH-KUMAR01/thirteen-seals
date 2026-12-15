@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TOWNS, SHRINES } from './data.js';
 import { loadGLB, bakeStatic } from './models.js';
+import { Q } from './quality.js';
 
 // ---------- noise ----------
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
@@ -188,15 +189,19 @@ export function buildWorld(scene) {
     return out;
   };
   // the creator's Meshy props replace the stand-ins once loaded (same instance transforms)
-  const swap = (meshes, name, size, axis = 'y') => loadGLB(name).then(gl => {
-    const { geometry, map, vertexColors } = bakeStatic(gl, size, axis), mat = vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map });
-    for (const m of meshes) { m.hi = { geometry, material: mat }; m.near = false; lods.push(m); }
+  const asMesh = (name, size) => loadGLB(name).then(gl => {
+    const { geometry, map, vertexColors } = bakeStatic(gl, size);
+    return { geometry, material: vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }) };
+  });
+  // near chunks get the Q.near model, far chunks the Q.far model (or keep the stand-in when Q.far is null)
+  const swap = (meshes, name, size) => Promise.all([asMesh(name + Q.near, size), Q.far === null ? null : Q.far === Q.near ? 'same' : asMesh(name + Q.far, size)]).then(([hi, lo]) => {
+    for (const m of meshes) { m.hi = hi; if (lo) m.lo = lo === 'same' ? hi : lo; m.near = null; lods.push(m); }
   }).catch(e => console.warn(e));
   swap(inst(treeGeo, trees, true, 0.6), 'tree_broadleaf', 6.2); swap(inst(pineGeo, pines, true, 0.5), 'tree_pine', 7.5);
   swap(inst(pineGeo, palms, true, 0.4), 'tree_palm', 7); swap(inst(rockGeo, rocks, true, 0.9, 0.3), 'rock', 1.5);
   swap(inst(P(new THREE.IcosahedronGeometry(0.8, 0).translate(0, 0.6, 0), 0x4f9a3c), bushes, true, 0, 0.05), 'bush', 1.4);
   inst(tuftGeo, tufts, false, 0, 0.1, 1e4); // tufts are tiny: one draw call for all
-  const NEAR = 95, lodAt = (x, z) => {
+  const NEAR = Q.dist, lodAt = (x, z) => {
     for (const m of lods) {
       const near = Math.hypot(m.cx - x, m.cz - z) < NEAR + CH * 0.71; if (near === m.near) continue;
       m.near = near; const g = near ? m.hi : m.lo; m.geometry = g.geometry; m.material = g.material; m.castShadow = near; // far chunks sit outside the shadow box anyway
@@ -219,7 +224,7 @@ export function buildWorld(scene) {
   const stoneMesh = new THREE.Mesh(mergeGeometries(stone), flatMat); stoneMesh.castShadow = stoneMesh.receiveShadow = true; scene.add(stoneMesh);
   // the creator's brazier pillar, one instanced draw for all 78; plain stand-ins until it loads
   const standMesh = new THREE.Mesh(mergeGeometries(pillarStand), flatMat); standMesh.castShadow = standMesh.receiveShadow = true; scene.add(standMesh);
-  loadGLB('pillar').then(gl => {
+  loadGLB('pillar' + Q.near).then(gl => {
     const { geometry, map, vertexColors } = bakeStatic(gl, 1), im = new THREE.InstancedMesh(geometry, vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }), pillars.length);
     const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler();
     pillars.forEach(([x, y, z, h, ry], i) => im.setMatrixAt(i, mm.compose(new THREE.Vector3(x, y, z), qq.setFromEuler(ee.set(0, ry, 0)), new THREE.Vector3(h, h, h))));
@@ -249,7 +254,7 @@ export function buildWorld(scene) {
   for (const sh of SHRINES) {
     const [x, z] = propAt(sh), y = heightAt(x, z);
     addCollider(x, z, 2);
-    loadGLB('prop_' + (sh.id === 'boss' ? 'throne' : sh.id)).then(gl => {
+    loadGLB('prop_' + (sh.id === 'boss' ? 'throne' : sh.id) + Q.near).then(gl => {
       const { geometry, map, vertexColors } = bakeStatic(gl, PROP_H[sh.id]);
       const m = new THREE.Mesh(geometry, vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }));
       // front faces the island centre, where players arrive from
@@ -295,7 +300,7 @@ export function buildWorld(scene) {
   const townMesh = new THREE.Mesh(mergeGeometries(town), flatMat); townMesh.castShadow = townMesh.receiveShadow = true; scene.add(townMesh);
   const kit = (parts, list, name, height) => {
     const stand = new THREE.Mesh(mergeGeometries(parts), flatMat); stand.castShadow = stand.receiveShadow = true; scene.add(stand);
-    loadGLB(name).then(gl => {
+    loadGLB(name + Q.near).then(gl => {
       const { geometry, map, vertexColors } = bakeStatic(gl, 1), im = new THREE.InstancedMesh(geometry, vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }), list.length);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       list.forEach((h, i) => { const k = height * h.w / 5; m4.compose(new THREE.Vector3(h.x, h.y - 0.05, h.z), q.setFromEuler(e.set(0, h.ry, 0)), new THREE.Vector3(k, k, k)); im.setMatrixAt(i, m4); });

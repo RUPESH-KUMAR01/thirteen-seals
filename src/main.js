@@ -1,3 +1,4 @@
+import { Q, QUALITY, LEVELS, setQuality } from './quality.js';
 import * as THREE from 'three';
 import { og } from '@opengamehq/sdk';
 import { buildWorld, heightAt, collide, isLand, SITES } from './world.js';
@@ -17,10 +18,10 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-const PIXEL_BUDGET = 2.2e6; // device pixels drawn per frame, keeps 4K/Retina at ~1080p cost
+const PIXEL_BUDGET = Q.pixels; // device pixels drawn per frame, keeps 4K/Retina near 1080p cost on Standard
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5, Math.sqrt(PIXEL_BUDGET / (w * h))));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, Q.maxDpr, Math.sqrt(PIXEL_BUDGET / (w * h))));
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 const scene = new THREE.Scene();
@@ -30,7 +31,7 @@ addEventListener('resize', resize); resize();
 
 scene.add(new THREE.HemisphereLight(0xd8ecff, 0x6a8a4a, 1.5));
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
@@ -274,8 +275,11 @@ function pauseMenu() {
     <p><kbd>Mouse</kbd> turn and aim · <kbd>WASD</kbd> move · <kbd>Hold LMB</kbd> charge and release to throw · <kbd>Space</kbd>/<kbd>RMB</kbd> dash · <kbd>E</kbd> interact · <kbd>1-6</kbd> cards · <kbd>M</kbd> mute</p>
     <p class="sub">A fully charged blade pierces every monster in its path. Move the mouse to turn the camera.</p>
     <label>Mouse sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="${sens}"></label>
+    <label>Graphics <select id="qual">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${k === QUALITY ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>
+    <p class="sub">Standard keeps 60 fps on ordinary laptops. High and Ultra add detailed models and sharper shadows; changing reloads the island (progress is saved).</p>
     <div class="actions"><button id="rs">Resume</button></div>`, () => { paused = false; });
   box.querySelector('#rs').onclick = closePanel;
+  box.querySelector('#qual').onchange = e => { save(); setQuality(e.target.value); };
   box.querySelector('#sens').oninput = e => { sens = +e.target.value; try { localStorage.setItem(SENS_KEY, String(sens)); } catch { } };
 }
 og.onPause?.(p => { if (p && mode === 'play' && !panelOpen()) pauseMenu(); });
