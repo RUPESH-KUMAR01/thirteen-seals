@@ -14,7 +14,7 @@ const KINDS = {
   slime: { r: 1.0, hp: 4, speed: 5.5, dmg: 8, gold: 3, color: 0x7dff6a,
     geo: () => mergeGeometries([colGeo(new THREE.SphereGeometry(1, 10, 8).scale(1, 0.8, 1).translate(0, 0.8, 0), 0xffffff),
       colGeo(new THREE.SphereGeometry(0.16, 6, 5).translate(-0.35, 1.05, 0.82), 0x101018), colGeo(new THREE.SphereGeometry(0.16, 6, 5).translate(0.35, 1.05, 0.82), 0x101018)]) },
-  horn: { r: 1.2, hp: 9, speed: 6.5, dmg: 14, gold: 7, color: 0xb98cff,
+  horn: { r: 1.2, hp: 9, speed: 4.5, dmg: 11, gold: 7, color: 0xb98cff,
     geo: () => mergeGeometries([colGeo(new THREE.BoxGeometry(1.6, 1.3, 2.2).translate(0, 1.1, 0), 0xffffff),
       colGeo(new THREE.ConeGeometry(0.22, 0.9, 5).rotateX(1.2).translate(-0.5, 1.9, 1.0), 0xfff4d6), colGeo(new THREE.ConeGeometry(0.22, 0.9, 5).rotateX(1.2).translate(0.5, 1.9, 1.0), 0xfff4d6),
       colGeo(new THREE.SphereGeometry(0.14, 5, 4).translate(-0.4, 1.4, 1.12), 0xff3030), colGeo(new THREE.SphereGeometry(0.14, 5, 4).translate(0.4, 1.4, 1.12), 0xff3030),
@@ -50,7 +50,7 @@ export function createCombat(scene) {
     rigs.horn = Array.from({ length: 14 }, () => {
       const root = new THREE.Group(), body = cloneSkinned(g.scene); body.scale.setScalar(k); body.position.y = y; root.add(body);
       let mat = null;
-      body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; mat ??= toon(0xffffff, { map: o.material.map, emissive: 0xffffff, emissiveIntensity: 1 }); mat.emissive.setScalar(0); o.material = mat; } });
+      body.traverse(o => { if (o.isMesh) { o.castShadow = false; /* skinned shadow pass doubled the skinning cost on iGPUs */ o.frustumCulled = false; mat ??= toon(0xffffff, { map: o.material.map, emissive: 0xffffff, emissiveIntensity: 1 }); mat.emissive.setScalar(0); o.material = mat; } });
       const mixer = new THREE.AnimationMixer(body); mixer.clipAction(clip).play(); mixer.setTime(Math.random() * clip.duration);
       root.visible = false; scene.add(root); return { root, mixer, mat, flash: 0 };
     });
@@ -150,9 +150,9 @@ export function createCombat(scene) {
             const engaged = dist < p.aggro || p.arena;
             if (k === 'horn' && engaged) {
               p.st -= dt;
-              if (p.state === 'wind') { tx = 0; if (p.st <= 0) { p.state = 'charge'; p.st = 0.55; p.cx = dx / dist; p.cz = dz / dist; } }
-              else if (p.state === 'charge') { tx = p.cx; tz = p.cz; sp *= 3.6; if (p.st <= 0) { p.state = 'idle'; p.st = 1.2; } }
-              else { tx = dx / dist; tz = dz / dist; if (dist < 13 && p.st <= 0) { p.state = 'wind'; p.st = 0.6; } }
+              if (p.state === 'wind') { tx = 0; if (p.st <= 0) { p.state = 'charge'; p.st = 0.5; p.cx = dx / dist; p.cz = dz / dist; } }
+              else if (p.state === 'charge') { tx = p.cx; tz = p.cz; sp *= 2.4; if (p.st <= 0) { p.state = 'idle'; p.st = 2; } }
+              else { tx = dx / dist; tz = dz / dist; if (dist < 13 && p.st <= 0) { p.state = 'wind'; p.st = 0.9; } }
             } else if (k === 'wisp' && engaged) {
               const want = dist > 13 ? 1 : dist < 9 ? -1 : 0; tx = dx / dist * want - dz / dist * 0.5; tz = dz / dist * want + dx / dist * 0.5;
               p.cd -= dt; if (p.cd <= 0 && dist < 26) { p.cd = 2.4 - Math.min(1.2, p.tier * 0.15); api.shoot(p.x, p.y + 0.2, p.z, dx / dist * 13, dz / dist * 13, d.dmg); }
