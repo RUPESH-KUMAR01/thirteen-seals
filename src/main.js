@@ -93,7 +93,7 @@ const locked = () => document.pointerLockElement === canvas;
 const lock = () => { if (mode === 'play' && !locked()) canvas.requestPointerLock?.()?.catch?.(() => {}); };
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); unlock();
-  if (k === 'escape') { if (panelOpen()) { if (!boardActive) closePanel(); } else if (mode === 'play') pauseMenu(); return; }
+  if (k === 'escape') { if (e.repeat || performance.now() - closedAt < 400) return; if (panelOpen()) { if (!boardActive) closePanel(); } else if (mode === 'play') pauseMenu(); return; }
   if (k === 'm') { const m = toggleMute(); toast(m ? 'Muted' : 'Sound on', 1); }
   if (mode !== 'play' || panelOpen()) return;
   keys.add(k); if (k === ' ') { e.preventDefault(); dash(); }
@@ -118,9 +118,11 @@ document.addEventListener('pointerlockchange', () => {
   if (locked()) lockFailed = false;
   $('crosshair').classList.toggle('hidden', !locked());
   if (locked() && panelOpen()) { document.exitPointerLock(); return; } // a lock that landed after a menu opened
-  if (!locked() && mode === 'play' && !panelOpen() && !player.dead) pauseMenu();
+  // a lock lost right after closing a menu is the browser refusing the re-capture, not the player asking to pause
+  if (!locked() && mode === 'play' && !panelOpen() && !player.dead && performance.now() - closedAt > 1000) pauseMenu();
 });
-onPanelClosed(() => { if (mode === 'play' && !panelOpen()) lock(); });
+let closedAt = -1e9;
+onPanelClosed(() => { closedAt = performance.now(); if (mode === 'play' && !panelOpen()) lock(); });
 addEventListener('pointerup', e => { if (e.button === 0) lmb = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
