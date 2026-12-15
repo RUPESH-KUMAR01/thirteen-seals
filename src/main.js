@@ -406,7 +406,7 @@ function frame() {
     saveT += dt; if (saveT > 10) { saveT = 0; save(); }
   } else if (mode === 'play' && player.dead) combat.update(dt * 0.3, t, player);
   if (boardActive) return; // a board trial covers the screen: skip the 3D frame entirely
-  world.update(t); musicTick(!!challenge);
+  world.update(t, camera.position); musicTick(!!challenge);
 
   // camera
   const p = player.pos;

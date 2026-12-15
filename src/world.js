@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TOWNS, SHRINES } from './data.js';
+import { loadGLB, bakeStatic } from './models.js';
 
 // ---------- noise ----------
 function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
@@ -148,10 +149,11 @@ export function buildWorld(scene) {
   sky.renderOrder = -1; scene.add(sky);
 
   // decor: trees, pines, rocks, tufts placed by rule, all instanced
-  const r = rng(1337), trees = [], pines = [], rocks = [], tufts = [];
+  const r = rng(1337), trees = [], pines = [], rocks = [], tufts = [], palms = [];
   const nearSite = (x, z, pad) => SITES.some(s => Math.hypot(x - s.x, z - s.z) < s.r + pad);
   for (let k = 0; k < 9000 && (trees.length + pines.length < 900 || rocks.length < 220); k++) {
     const x = (r() - 0.5) * 460, z = (r() - 0.5) * 460, h = heightAt(x, z);
+    if (h > 1.1 && h < 3 && palms.length < 170 && !nearSite(x, z, 4) && onRoad(x, z) > 3.5) { palms.push([x, h, z, 0.8 + r() * 0.5, r() * 6.28]); continue; }
     if (h < 1.8 || nearSite(x, z, 4) || onRoad(x, z) < 3.5) continue;
     const f = fbm(x * 0.02 + 40, z * 0.02);
     if (r() < 0.18 && rocks.length < 220) rocks.push([x, h, z, 0.7 + r() * 1.6, r() * 6.28]);
@@ -167,12 +169,34 @@ export function buildWorld(scene) {
     P(new THREE.ConeGeometry(1.9, 3.2, 6).translate(0, 2.8, 0), 0x2f7d4a), P(new THREE.ConeGeometry(1.4, 2.6, 6).translate(0, 4.4, 0), 0x3a9257)]);
   const rockGeo = P(new THREE.DodecahedronGeometry(1, 0).scale(1, 0.7, 1.1), 0x9a958a);
   const tuftGeo = mergeGeometries([P(new THREE.ConeGeometry(0.18, 0.9, 3).translate(0, 0.45, 0), 0x86d65a), P(new THREE.ConeGeometry(0.14, 0.7, 3).translate(0.25, 0.35, 0.1), 0x9be36a), P(new THREE.ConeGeometry(0.14, 0.6, 3).translate(-0.2, 0.3, -0.15), 0x74c84f)]);
-  const inst = (geo, list, shadow, colliderR, sink = 0.1) => {
-    const m = new THREE.InstancedMesh(geo, flatMat, list.length), mat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    list.forEach(([x, y, z, s, ry], k) => { mat.compose(new THREE.Vector3(x, y - sink, z), q.setFromEuler(e.set(0, ry, 0)), new THREE.Vector3(s, s, s)); m.setMatrixAt(k, mat); if (colliderR) addCollider(x, z, colliderR * s); });
-    m.castShadow = shadow; m.receiveShadow = !shadow; m.matrixAutoUpdate = false; m.computeBoundingSphere(); scene.add(m); return m;
+  // one InstancedMesh per 64 m map chunk, so chunks out of view are culled in both the scene and shadow passes
+  const CH = 64;
+  const lods = []; // chunks that show the Meshy model near the camera and the cheap stand-in beyond NEAR m
+  const inst = (geo, list, shadow, colliderR, sink = 0.1, chunk = CH) => {
+    const groups = new Map(), mat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), out = [];
+    for (const it of list) { const key = Math.floor(it[0] / chunk) + ',' + Math.floor(it[2] / chunk); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(it); }
+    for (const g of groups.values()) {
+      const m = new THREE.InstancedMesh(geo, flatMat, g.length);
+      g.forEach(([x, y, z, s, ry], k) => { mat.compose(new THREE.Vector3(x, y - sink, z), q.setFromEuler(e.set(0, ry, 0)), new THREE.Vector3(s, s, s)); m.setMatrixAt(k, mat); if (colliderR) addCollider(x, z, colliderR * s); });
+      m.castShadow = shadow; m.receiveShadow = !shadow; m.matrixAutoUpdate = false; m.computeBoundingSphere(); scene.add(m); out.push(m);
+      m.lo = { geometry: geo, material: flatMat }; m.cx = m.boundingSphere.center.x; m.cz = m.boundingSphere.center.z;
+    }
+    return out;
   };
-  inst(treeGeo, trees, true, 0.6); inst(pineGeo, pines, true, 0.5); inst(rockGeo, rocks, true, 0.9, 0.3); inst(tuftGeo, tufts, false, 0);
+  // the creator's Meshy props replace the stand-ins once loaded (same instance transforms)
+  const swap = (meshes, name, size, axis = 'y') => loadGLB(name).then(gl => {
+    const { geometry, map, vertexColors } = bakeStatic(gl, size, axis), mat = vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map });
+    for (const m of meshes) { m.hi = { geometry, material: mat }; m.near = false; lods.push(m); }
+  }).catch(() => {});
+  swap(inst(treeGeo, trees, true, 0.6), 'tree_broadleaf', 6.2); swap(inst(pineGeo, pines, true, 0.5), 'tree_pine', 7.5);
+  swap(inst(pineGeo, palms, true, 0.4), 'tree_palm', 7); swap(inst(rockGeo, rocks, true, 0.9, 0.3), 'rock', 1.5);
+  inst(tuftGeo, tufts, false, 0, 0.1, 1e4); // tufts are tiny: one draw call for all
+  const NEAR = 95, lodAt = (x, z) => {
+    for (const m of lods) {
+      const near = Math.hypot(m.cx - x, m.cz - z) < NEAR + CH * 0.71; if (near === m.near) continue;
+      m.near = near; const g = near ? m.hi : m.lo; m.geometry = g.geometry; m.material = g.material; m.castShadow = near; // far chunks sit outside the shadow box anyway
+    }
+  };
 
   // shrines (static stone, merged) + crystals + beams (instanced, coloured per shrine)
   const stone = [];
@@ -195,24 +219,26 @@ export function buildWorld(scene) {
   scene.add(crystals, beams);
 
   // towns: huts with roofs, a shop stall, lanterns; one merged mesh
-  const town = [], lamp = [];
+  const town = [], lamp = [], houseParts = [], stallParts = [], houses = [], stalls = [];
   const roofCols = [0xd9534f, 0x3d7fc9, 0xe0a33a, 0x6c4fbf];
   for (const t of TOWNS) {
     const r2 = rng(t.x * 7 + t.z + 99);
     for (let k = 0; k < 7; k++) {
       const a = k / 7 * Math.PI * 2 + 0.4, d = 15 + r2() * 4, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d, y = heightAt(x, z);
       const w = 4 + r2() * 2, ry = -a + Math.PI / 2;
-      town.push(P(place(new THREE.BoxGeometry(w, 3.2, w * 0.85), x, y + 1.5, z, ry), 0xf1e6cf));
-      town.push(P(place(new THREE.ConeGeometry(w * 0.85, 2.4, 4).rotateY(Math.PI / 4), x, y + 4.3, z, ry, 1, 1, 0.85), roofCols[k % 4]));
-      town.push(P(place(new THREE.BoxGeometry(1, 1.8, 0.2), x - Math.cos(a) * w * 0.43, y + 0.9, z - Math.sin(a) * w * 0.43, ry), 0x7a5232));
+      houseParts.push(P(place(new THREE.BoxGeometry(w, 3.2, w * 0.85), x, y + 1.5, z, ry), 0xf1e6cf));
+      houseParts.push(P(place(new THREE.ConeGeometry(w * 0.85, 2.4, 4).rotateY(Math.PI / 4), x, y + 4.3, z, ry, 1, 1, 0.85), roofCols[k % 4]));
+      houseParts.push(P(place(new THREE.BoxGeometry(1, 1.8, 0.2), x - Math.cos(a) * w * 0.43, y + 0.9, z - Math.sin(a) * w * 0.43, ry), 0x7a5232));
+      houses.push({ x, y, z, w, ry: Math.atan2(-Math.cos(a), -Math.sin(a)) }); // door (+z) faces the square
       addCollider(x, z, w * 0.62);
     }
     // shop stall at the town centre's north side
     const sx = t.x, sz = t.z - 6, sy = heightAt(sx, sz);
-    town.push(P(place(new THREE.BoxGeometry(5, 1.2, 2), sx, sy + 0.6, sz), 0x9a6a3a));
-    for (const ox of [-2.3, 2.3]) town.push(P(place(new THREE.CylinderGeometry(0.15, 0.15, 3.6, 5), sx + ox, sy + 1.8, sz - 0.8), 0x7a5232));
-    town.push(P(place(new THREE.BoxGeometry(5.6, 0.25, 3), sx, sy + 3.6, sz - 0.3), 0xff6b6b));
-    town.push(P(place(new THREE.BoxGeometry(5.6, 0.25, 3), sx, sy + 3.4, sz + 0.4), 0xfff2e0));
+    stallParts.push(P(place(new THREE.BoxGeometry(5, 1.2, 2), sx, sy + 0.6, sz), 0x9a6a3a));
+    for (const ox of [-2.3, 2.3]) stallParts.push(P(place(new THREE.CylinderGeometry(0.15, 0.15, 3.6, 5), sx + ox, sy + 1.8, sz - 0.8), 0x7a5232));
+    stallParts.push(P(place(new THREE.BoxGeometry(5.6, 0.25, 3), sx, sy + 3.6, sz - 0.3), 0xff6b6b));
+    stallParts.push(P(place(new THREE.BoxGeometry(5.6, 0.25, 3), sx, sy + 3.4, sz + 0.4), 0xfff2e0));
+    stalls.push({ x: sx, y: sy, z: sz, w: 5, ry: 0 });
     addCollider(sx, sz, 2.6);
     t.shop = { x: sx, z: sz + 2.2 };
     for (let k = 0; k < 4; k++) {
@@ -222,6 +248,16 @@ export function buildWorld(scene) {
     }
   }
   const townMesh = new THREE.Mesh(mergeGeometries(town), flatMat); townMesh.castShadow = townMesh.receiveShadow = true; scene.add(townMesh);
+  const kit = (parts, list, name, height) => {
+    const stand = new THREE.Mesh(mergeGeometries(parts), flatMat); stand.castShadow = stand.receiveShadow = true; scene.add(stand);
+    loadGLB(name).then(gl => {
+      const { geometry, map, vertexColors } = bakeStatic(gl, 1), im = new THREE.InstancedMesh(geometry, vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }), list.length);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      list.forEach((h, i) => { const k = height * h.w / 5; m4.compose(new THREE.Vector3(h.x, h.y - 0.05, h.z), q.setFromEuler(e.set(0, h.ry, 0)), new THREE.Vector3(k, k, k)); im.setMatrixAt(i, m4); });
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); stand.visible = false;
+    }).catch(() => {});
+  };
+  kit(houseParts, houses, 'cottage', 6); kit(stallParts, stalls, 'stall', 4.2);
   scene.add(new THREE.Mesh(mergeGeometries(lamp), new THREE.MeshBasicMaterial({ vertexColors: true })));
 
   // minimap background drawn once
@@ -249,8 +285,8 @@ export function buildWorld(scene) {
 
   return {
     water, sky, map, state, refreshShrines,
-    update(t) {
-      water.material.uniforms.t.value = t;
+    update(t, cam) {
+      water.material.uniforms.t.value = t; if (cam) lodAt(cam.x, cam.z);
       for (let k = 0; k < SHRINES.length; k++) {
         const s = SHRINES[k];
         m4.compose(v3.set(s.x, s.y + 4 + Math.sin(t * 1.6 + k) * 0.5, s.z), q.setFromAxisAngle(UP, t * 0.8 + k), one);

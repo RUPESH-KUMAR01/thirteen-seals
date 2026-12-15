@@ -16,9 +16,10 @@ export function bakeStatic(gltf, size, axis = 'y') {
   geo.computeBoundingBox();
   const b = geo.boundingBox, sz = b.getSize(new THREE.Vector3()), k = size / sz[axis];
   geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2).scale(k, k, k);
-  for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+  for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) geo.deleteAttribute(n);
+  if (!geo.attributes.normal) geo.computeVertexNormals(); // colour-baked props ship without normals
   geo.computeBoundingSphere();
-  return { geometry: geo, map: src.material.map };
+  return { geometry: geo, map: src.material.map, vertexColors: !!geo.attributes.color };
 }
 
 // Fit a whole (possibly skinned) scene: returns the scale and y offset that make it `height` tall, feet on y=0.
