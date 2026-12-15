@@ -82,6 +82,7 @@ loadGLB('merchant').then(g => {
 
 // ---------- input ----------
 const keys = new Set(), aim = new THREE.Vector3(), fwd = new THREE.Vector2(0, -1), right = new THREE.Vector2(1, 0);
+const mouse = new THREE.Vector2(), centre = new THREE.Vector2(), ray = new THREE.Raycaster(), aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), aimDir = new THREE.Vector2(0, -1);
 let lmb = false, camYaw = 0, camPitch = 0.42, lockFailed = false, faceT = 0;
 const SENS_KEY = 'thirteen-seals:sens';
 let sens = (() => { try { return +localStorage.getItem(SENS_KEY) || 1; } catch { return 1; } })();
@@ -100,17 +101,19 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => { keys.clear(); lmb = false; });
 // mouse orbits the camera; without pointer lock (blocked frame) it still turns while the cursor moves over the game
 addEventListener('mousemove', e => {
-  if (mode !== 'play' || panelOpen() || (!locked() && !lockFailed)) return;
+  mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  if (mode !== 'play' || panelOpen() || !locked()) return; // a free cursor aims instead of turning
   camYaw -= e.movementX * 0.0026 * sens; camPitch = Math.min(1.15, Math.max(0.08, camPitch + e.movementY * 0.0022 * sens));
 });
 canvas.addEventListener('pointerdown', e => {
   unlock(); if (mode !== 'play') return;
-  if (!locked() && !lockFailed) { lock(); return; } // first click only captures the mouse
+  if (!locked()) { lock(); if (!lockFailed) return; } // first click captures the mouse; if the frame refuses, clicks just fire
   if (e.button === 0) lmb = true; if (e.button === 2) dash();
 });
-document.addEventListener('pointerlockerror', () => { lockFailed = true; });
+document.addEventListener('pointerlockerror', () => { lockFailed = true; $('crosshair').classList.add('hidden'); });
 document.addEventListener('pointerlockchange', () => {
-  $('crosshair').classList.toggle('hidden', !locked() && !lockFailed);
+  if (locked()) lockFailed = false;
+  $('crosshair').classList.toggle('hidden', !locked());
   if (locked() && panelOpen()) { document.exitPointerLock(); return; } // a lock that landed after a menu opened
   if (!locked() && mode === 'play' && !panelOpen() && !player.dead) pauseMenu();
 });
@@ -263,7 +266,7 @@ let mode = 'title', paused = false;
 function pauseMenu() {
   paused = true; lmb = false;
   const box = openPanel(`<h2>Paused</h2><p class="sub">Seals ${S.seals.length}/13 · Gold ${S.gold}</p>
-    <p><kbd>WASD</kbd> move · <kbd>Hold LMB</kbd> charge and release to throw · <kbd>Space</kbd>/<kbd>RMB</kbd> dash · <kbd>E</kbd> interact · <kbd>1-6</kbd> cards · <kbd>M</kbd> mute</p>
+    <p><kbd>Mouse</kbd> turn and aim · <kbd>WASD</kbd> move · <kbd>Hold LMB</kbd> charge and release to throw · <kbd>Space</kbd>/<kbd>RMB</kbd> dash · <kbd>E</kbd> interact · <kbd>1-6</kbd> cards · <kbd>M</kbd> mute</p>
     <p class="sub">A fully charged blade pierces every monster in its path. Move the mouse to turn the camera.</p>
     <label>Mouse sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="${sens}"></label>
     <div class="actions"><button id="rs">Resume</button></div>`, () => { paused = false; });
@@ -297,9 +300,25 @@ canvas.addEventListener('wheel', e => { zoom = Math.min(1.8, Math.max(0.5, zoom 
 const clock = new THREE.Clock(); let t = 0, fpsAcc = 0, fpsN = 0, saveT = 0, mapT = 0;
 const mm = $('minimap').getContext('2d');
 
+// aim at what the crosshair (mouse captured) or the cursor (mouse free) points at, then nudge onto a nearby monster
+function updateAim(p) {
+  ray.setFromCamera(locked() ? centre : mouse, camera); aimPlane.constant = -(p.y + 1.2);
+  const hit = ray.ray.intersectPlane(aimPlane, aim);
+  if (hit && aim.distanceTo(p) < 70 && Math.hypot(aim.x - p.x, aim.z - p.z) > 1.5) aimDir.set(aim.x - p.x, aim.z - p.z).normalize();
+  else { aimDir.set(ray.ray.direction.x, ray.ray.direction.z); if (aimDir.lengthSq() < 1e-6) aimDir.copy(fwd); aimDir.normalize(); }
+  let best = 0.21, bx = 0, bz = 0; // ~12 degree cone
+  combat.each(e => {
+    const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz); if (d > 40 || d < 0.5 || e.decoy) return;
+    const a = Math.acos(Math.min(1, (dx * aimDir.x + dz * aimDir.y) / d)); if (a < best) { best = a; bx = dx / d; bz = dz / d; }
+  });
+  for (const h of combat.hittables) if (h.alive) { const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz); if (d > 0.5 && d < 40) { const a = Math.acos(Math.min(1, (dx * aimDir.x + dz * aimDir.y) / d)); if (a < best) { best = a; bx = dx / d; bz = dz / d; } } }
+  if (best < 0.21) aimDir.set(bx, bz);
+}
+
 function updatePlayer(dt) {
   const st = stats(), p = player.pos;
   player.invuln -= dt; player.shield -= dt; player.dashCd -= dt; player.fireCd -= dt;
+  if (!locked()) camYaw += ((keys.has('q') ? 1 : 0) - (keys.has('e') && !nearby ? 1 : 0)) * dt * 2.2; // free cursor: Q/E turn the view
   fwd.set(-Math.sin(camYaw), -Math.cos(camYaw)); right.set(-fwd.y, fwd.x);
   const moving = readMove(), mx = move.x, mz = move.y;
   const sp = st.speed * player.speedMul * (player.charging ? 0.65 : 1);
@@ -313,15 +332,15 @@ function updatePlayer(dt) {
   p.y = player.floorY ?? heightAt(p.x, p.z);
 
   // blades fly where the camera looks; the hero faces that way while throwing, otherwise where it runs
-  aim.set(p.x + fwd.x * 30, p.y, p.z + fwd.y * 30); faceT -= dt;
-  const want = player.charging || faceT > 0 ? Math.atan2(fwd.x, fwd.y) : moving ? Math.atan2(mx, mz) : null;
+  updateAim(p); faceT -= dt;
+  const want = player.charging || faceT > 0 ? Math.atan2(aimDir.x, aimDir.y) : moving ? Math.atan2(mx, mz) : null;
   if (want !== null) { let dr = want - player.facing; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); player.facing += dr * Math.min(1, dt * 14); }
   if (!player.noAttack && !player.dead) {
     if (lmb) { if (!player.charging) { player.charging = true; player.charge = 0; } player.charge = Math.min(1, player.charge + dt / st.chargeTime); if (player.charge >= 1 && Math.random() < 0.3) combat.burst(p.x, p.y + 1.4, p.z, 0x5ff6ff, 1, 3, 0.4, 0.3); }
     else if (player.charging) {
       player.charging = false;
       if (player.fireCd <= 0) {
-        const dx = aim.x - p.x, dz = aim.z - p.z, l = Math.hypot(dx, dz) || 1, c = player.charge;
+        const dx = aimDir.x, dz = aimDir.y, l = 1, c = player.charge;
         combat.fire(p.x + dx / l, p.y + 1.2, p.z + dz / l, dx / l, dz / l, c, st.dmg * (1 + c * 2.2)); sfx.throw(c); player.fireCd = 0.28; /* slower taps so a charged throw out-damages spam */ shake = Math.max(shake, c * 0.15); faceT = 0.35;
       }
       player.charge = 0;
