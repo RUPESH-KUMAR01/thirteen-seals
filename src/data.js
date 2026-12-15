@@ -7,7 +7,7 @@ export const TOWNS = [
 
 // game: which challenge module runs it. color: crystal/beam colour.
 export const SHRINES = [
-  { id: 'chess', name: "The King's Board", game: 'chess', x: -45, z: 60, color: 0xf4e3c1, blurb: 'Deliver checkmate in one move, three times. Three mistakes and the board resets you.' },
+  { id: 'chess', name: "The King's Board", game: 'chess', x: -45, z: 60, color: 0xf4e3c1, blurb: 'A full game of chess against the Board Keeper. You play white. Checkmate wins the seal; a draw does not.' },
   { id: 'rps', name: "Duelist's Gate", game: 'rps', x: 48, z: 72, color: 0xff7a59, blurb: 'Rock, paper, blade. First to three wins. Watch the Duelist: their hands betray them.' },
   { id: 'memory', name: 'Hall of Echoes', game: 'memory', x: 75, z: -8, color: 0x7ad7ff, blurb: 'Match all eight pairs of sigils before the echo fades (60 s).' },
   { id: 'arena', name: 'Blood Ring', game: 'arena', x: -92, z: 12, color: 0xff3d5a, blurb: 'Survive 60 seconds of monster waves inside the ring.' },

@@ -1,44 +1,52 @@
 // DOM trials. Each takes (root element, finish(win)) and returns a cleanup function.
 import { sfx } from '../audio.js';
+import { initial, legal, play, status, inCheck, bestMove } from './chess-engine.js';
 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const el = (root, sel) => root.querySelector(sel);
 
-// ---------- chess: mate in one ----------
+// ---------- chess: a full game against the Board Keeper ----------
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-function fenBoard(fen) { const b = {}; fen.split('/').forEach((row, r) => { let f = 0; for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { b['abcdefgh'[f] + (8 - r)] = ch; f++; } } }); return b; }
-export const PUZZLES = [
-  { fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1', sol: ['a1a8'], hint: 'The back rank is a prison.' },
-  { fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR', sol: ['h5f7'], hint: 'One square is guarded only by the king.' },
-  { fen: '6rk/6pp/8/6N1/8/8/8/6K1', sol: ['g5f7'], hint: 'The king is buried by his own army.' },
-  { fen: '7k/8/6K1/8/8/8/8/Q7', sol: ['a1a8', 'a1g7'], hint: 'The queen needs only a royal escort.' },
-];
 export function chess(root, finish) {
-  const order = shuffle([...PUZZLES]).slice(0, 3);
-  let idx = 0, mistakes = 0, sel = null, board;
-  root.innerHTML = `<div class="gameArea"><div class="gstatus" id="cs"></div><div class="chess" id="cb"></div><div class="gstatus" id="ch"></div></div>`;
+  let st = initial(), sel = -1, targets = [], last = null, thinking = false, timer = 0, over = false;
+  root.innerHTML = `<div class="gameArea"><div class="gstatus" id="cs"></div><div class="chess" id="cb"></div><div class="gstatus" id="ch">Checkmate the Board Keeper to win. Pawns promote to queens.</div></div>`;
+  const cb = el(root, '#cb'), cells = [];
+  for (let i = 0; i < 64; i++) { const d = document.createElement('div'); d.onclick = () => click(i); cb.appendChild(d); cells.push(d); }
   const draw = () => {
-    const p = order[idx]; board = fenBoard(p.fen);
-    el(root, '#cs').textContent = `Puzzle ${idx + 1} of 3: White to move and mate. Mistakes left: ${3 - mistakes}`;
-    el(root, '#ch').textContent = p.hint;
-    const cb = el(root, '#cb'); cb.innerHTML = '';
-    for (let r = 8; r >= 1; r--) for (let f = 0; f < 8; f++) {
-      const sq = 'abcdefgh'[f] + r, pc = board[sq], d = document.createElement('div');
-      d.className = ((f + r) % 2 ? 'l' : 'd') + (pc ? (pc === pc.toUpperCase() ? ' w' : ' b') : '') + (sel === sq ? ' sel' : '');
-      d.textContent = pc ? GLYPH[pc.toLowerCase()] : ''; d.onclick = () => click(sq); cb.appendChild(d);
+    const chk = inCheck(st) ? st.b.indexOf(st.turn === 'w' ? 'K' : 'k') : -1;
+    for (let i = 0; i < 64; i++) {
+      const p = st.b[i], d = cells[i];
+      d.className = (((i >> 3) + (i & 7)) % 2 ? 'd' : 'l') + (p !== '.' ? (p === p.toUpperCase() ? ' w' : ' b') : '') + (i === sel ? ' sel' : '')
+        + (targets.some(m => m.to === i) ? ' tgt' : '') + (last && (last.from === i || last.to === i) ? ' last' : '') + (i === chk ? ' chk' : '');
+      d.textContent = p === '.' ? '' : GLYPH[p.toLowerCase()];
     }
+    el(root, '#cs').textContent = thinking ? 'The Board Keeper is thinking…' : over ? '' : `Move ${(st.ply >> 1) + 1} · ${inCheck(st) ? 'Check! ' : ''}Your move (white)`;
   };
-  const click = sq => {
-    const pc = board[sq];
-    if (pc && pc === pc.toUpperCase()) { sel = sq; sfx.ui(); return draw(); }
-    if (!sel) return;
-    const mv = sel + sq; sel = null;
-    if (order[idx].sol.includes(mv)) { sfx.good(); idx++; if (idx === 3) return finish(true); }
-    else { mistakes++; sfx.bad(); if (mistakes >= 3) return finish(false); }
+  const end = () => {
+    const r = status(st); if (r === 'play') return false;
+    over = true; draw();
+    el(root, '#cs').textContent = r === 'mate' ? (st.turn === 'b' ? 'Checkmate! The board is yours.' : 'Checkmated. The Keeper wins.') : 'Draw. The seal demands a victory.';
+    sfx[r === 'mate' && st.turn === 'b' ? 'good' : 'bad']();
+    timer = setTimeout(() => finish(r === 'mate' && st.turn === 'b'), 1400);
+    return true;
+  };
+  const move = m => { st = play(st, m); last = m; sel = -1; targets = []; sfx[m.cap ? 'hit' : 'ui'](); };
+  const click = i => {
+    if (thinking || over || st.turn !== 'w') return;
+    const m = targets.find(t => t.to === i && (!t.promo || t.promo === 'Q'));
+    if (m) {
+      move(m); if (end()) return;
+      thinking = true; draw();
+      timer = setTimeout(() => { move(bestMove(st)); thinking = false; if (!end()) draw(); }, 380); // let the board repaint first
+      return;
+    }
+    const p = st.b[i];
+    if (p !== '.' && p === p.toUpperCase()) { sel = i; targets = legal(st).filter(t => t.from === i); }
+    else { sel = -1; targets = []; }
     draw();
   };
   draw();
-  return () => {};
+  return () => clearTimeout(timer);
 }
 
 // ---------- rock / paper / blade ----------

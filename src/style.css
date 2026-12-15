@@ -70,7 +70,9 @@ kbd { background:#1c2b47; border:1px solid #39507a; border-radius:4px; padding:1
 .chess { display:grid; grid-template-columns:repeat(8,52px); border:3px solid #6b4d2a; }
 .chess div { width:52px; height:52px; display:flex; align-items:center; justify-content:center; font-size:38px; cursor:pointer; line-height:1; }
 .chess .l { background:#efd9b4; } .chess .d { background:#b48763; }
-.chess .sel { box-shadow:inset 0 0 0 4px #2fd3ff; } .chess .w { color:#fff; text-shadow:0 0 2px #000,0 0 2px #000; } .chess .b { color:#111; }
+.chess .sel { box-shadow:inset 0 0 0 4px #2fd3ff; } .chess div { position:relative; }
+.chess .last { box-shadow:inset 0 0 0 52px rgba(255,214,90,.35); } .chess .chk { box-shadow:inset 0 0 0 52px rgba(255,60,60,.55); }
+.chess .tgt::after { content:''; position:absolute; width:16px; height:16px; border-radius:50%; background:rgba(20,120,200,.55); } .chess .w { color:#fff; text-shadow:0 0 2px #000,0 0 2px #000; } .chess .b { color:#111; }
 .mem { display:grid; grid-template-columns:repeat(4,78px); gap:8px; }
 .mem div { width:78px; height:96px; border-radius:8px; background:linear-gradient(135deg,#2a4f88,#18305a); border:2px solid var(--line);
   display:flex; align-items:center; justify-content:center; font-size:40px; cursor:pointer; }
