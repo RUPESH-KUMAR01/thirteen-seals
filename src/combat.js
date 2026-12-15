@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, collide, isLand } from './world.js';
 import { toon } from './hero.js';
 import { sfx } from './audio.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { loadGLB, bakeStatic, fit } from './models.js';
 
 const tc = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s3 = new THREE.Vector3();
 const colGeo = (g, hex) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, c = new Float32Array(n * 3); tc.set(hex); for (let i = 0; i < n; i++) c.set([tc.r, tc.g, tc.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
@@ -32,7 +34,28 @@ export function createCombat(scene) {
     mesh.castShadow = true; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, tc.set(0xffffff)); scene.add(mesh); meshes[k] = mesh;
     pools[k] = Array.from({ length: CAP }, (_, i) => ({ id: k + i, kind: k, def, alive: false }));
+    def.fx = def.color;
   }
+  // creator's Meshy models replace the stand-ins once loaded
+  const rigs = {};
+  const swapStatic = (k, name, size, axis) => loadGLB(name).then(g => {
+    const { geometry, map } = bakeStatic(g, size, axis), mesh = meshes[k];
+    mesh.geometry.dispose(); mesh.material.dispose();
+    mesh.geometry = geometry; mesh.material = toon(0xffffff, { map }); KINDS[k].color = 0xffffff;
+    for (const p of pools[k]) if (p.alive && !p.decoy) p.tint = 0xffffff;
+  }).catch(() => {});
+  swapStatic('slime', 'slime', 1.9); swapStatic('wisp', 'wisp', 2.3);
+  loadGLB('boar').then(g => {
+    const { k, y } = fit(g.scene, 1.6), clip = g.animations.find(a => /run/i.test(a.name)) || g.animations[0];
+    rigs.horn = Array.from({ length: 14 }, () => {
+      const root = new THREE.Group(), body = cloneSkinned(g.scene); body.scale.setScalar(k); body.position.y = y; root.add(body);
+      let mat = null;
+      body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; mat ??= toon(0xffffff, { map: o.material.map, emissive: 0xffffff, emissiveIntensity: 1 }); mat.emissive.setScalar(0); o.material = mat; } });
+      const mixer = new THREE.AnimationMixer(body); mixer.clipAction(clip).play(); mixer.setTime(Math.random() * clip.duration);
+      root.visible = false; scene.add(root); return { root, mixer, mat, flash: 0 };
+    });
+    KINDS.horn.color = 0xffffff;
+  }).catch(() => {});
 
   // blades: flat glowing crescents
   const bladeGeo = new THREE.TorusGeometry(1, 0.16, 4, 16, Math.PI * 0.9).rotateX(Math.PI / 2).rotateY(Math.PI * 0.05).scale(1, 1, 0.6);
@@ -41,7 +64,7 @@ export function createCombat(scene) {
   const blades = Array.from({ length: 64 }, () => ({ alive: false, hits: [] }));
 
   // enemy shots
-  const shotMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 1), new THREE.MeshBasicMaterial({ color: 0xff5cc8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 360);
+  const shotMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 1), new THREE.MeshBasicMaterial({ color: 0xff2fa8 }), 360); // opaque: additive washed out to white on the pale plazas
   shotMesh.count = 0; shotMesh.frustumCulled = false; scene.add(shotMesh);
   const shots = Array.from({ length: 360 }, () => ({ alive: false }));
 
@@ -76,6 +99,7 @@ export function createCombat(scene) {
       }
     },
     spawn(kind, x, z, tier = 1, opts = {}) {
+      if (rigs[kind] && api.alive(kind) >= rigs[kind].length) return null;
       const p = pools[kind].find(o => !o.alive); if (!p) return null;
       const d = p.def;
       Object.assign(p, { alive: true, x, z, y: heightAt(x, z), vx: 0, vz: 0, hp: d.hp * tier, maxHp: d.hp * tier, tier, flash: 0, cd: 1 + Math.random(), t: Math.random() * 10,
@@ -101,8 +125,8 @@ export function createCombat(scene) {
     damage(p, dmg) {
       if (!p.alive) return;
       p.hp -= dmg; p.flash = 0.12; sfx.hit();
-      api.burst(p.x, p.y + 1, p.z, p.tint, 6, 5, 0.35, 0.35);
-      if (p.hp <= 0) { p.alive = false; sfx.kill(); api.burst(p.x, p.y + 1, p.z, p.tint, 24, 9, 0.6, 0.7); if (p.def.gold) api.gold(p.x, p.z, Math.round(p.def.gold * (1 + (p.tier - 1) * 0.6))); api.onKill?.(p); }
+      api.burst(p.x, p.y + 1, p.z, p.decoy ? p.tint : p.def.fx, 6, 5, 0.35, 0.35);
+      if (p.hp <= 0) { p.alive = false; sfx.kill(); api.burst(p.x, p.y + 1, p.z, p.decoy ? p.tint : p.def.fx, 24, 9, 0.6, 0.7); if (p.def.gold) api.gold(p.x, p.z, Math.round(p.def.gold * (1 + (p.tier - 1) * 0.6))); api.onKill?.(p); }
     },
     bomb(x, z, r, dmg) {
       api.burst(x, heightAt(x, z) + 1, z, 0xffa040, 120, 26, 1.1, 0.9); sfx.boom();
@@ -148,8 +172,14 @@ export function createCombat(scene) {
           const sq = k === 'slime' ? 1 + Math.sin(p.t * 14) * 0.08 : 1, grow = Math.min(1, p.spawnT * 3);
           const rot = d.still ? Math.atan2(dx, dz) : p.rot;
           m4.compose(v.set(p.x, p.y, p.z), q.setFromEuler(e.set(p.state === 'wind' ? -0.3 : 0, rot, 0)), s3.set(p.scale * grow / sq, p.scale * grow * sq, p.scale * grow / sq));
-          mesh.setMatrixAt(n, m4); mesh.setColorAt(n, p.flash > 0 ? tc.set(0xffffff).multiplyScalar(2) : tc.set(p.tint)); n++;
+          if (rigs[k]) { // skinned model: one animated clone per live enemy
+            const r = rigs[k][n]; r.root.visible = true; r.root.position.copy(v); r.root.quaternion.copy(q); r.root.scale.copy(s3);
+            r.mixer.update(p.state === 'wind' ? 0 : dt * (0.6 + Math.hypot(p.vx, p.vz) * 0.12));
+            const fl = p.flash > 0 ? 1 : 0; if (r.flash !== fl) { r.flash = fl; r.mat.emissive.setScalar(fl * 0.8); }
+          } else mesh.setColorAt(n, p.flash > 0 ? tc.set(0xffffff).multiplyScalar(2) : tc.set(p.tint));
+          mesh.setMatrixAt(n, m4); n++;
         }
+        if (rigs[k]) { for (let i = n; i < rigs[k].length; i++) if (rigs[k][i].root.visible) rigs[k][i].root.visible = false; mesh.count = 0; continue; }
         mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
       // blades
