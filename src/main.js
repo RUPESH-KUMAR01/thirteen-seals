@@ -181,7 +181,7 @@ function startTrial(s) {
 }
 function endTrial(s, win) {
   if (challenge && challenge.s === s) { if (challenge.ended) return; challenge.ended = true; try { challenge.inst?.cleanup(); } catch (e) { console.error(e); } }
-  challenge = null; player.arena = null; player.noAttack = false; player.floorY = null; player.speedMul = 1;
+  challenge = null; player.arena = null; player.noAttack = false; player.floorY = null; player.speedMul = 1; player.collide = null; combat.onDecoy = null;
   $('cTimer').classList.add('hidden'); $('bossBar').classList.add('hidden'); combat.clear(); combat.hittables.length = 0;
   if (player.dead) return;
   if (!win) { sfx.bad(); toast('Trial failed\nReturn when you are ready'); player.teleport(s.x, s.z + 11); return; }
