@@ -183,7 +183,7 @@ function shopMenu(town) {
 }
 function trialMenu(s) {
   const done = S.seals.includes(s.id), locked = s.game === 'boss' && S.seals.length < 12;
-  const box = openPanel(`<h2>${s.name}</h2><p class="sub">${done ? '✦ Seal claimed. You may test yourself again.' : 'Win this trial to claim its seal.'}</p><p>${s.blurb}</p>
+  const box = openPanel(`<h2>${s.name}</h2><p class="lore">${s.lore}</p><p class="sub">${done ? '✦ Seal claimed. You may test yourself again.' : 'Win this trial to claim its seal.'}</p><p class="rules"><b>Trial:</b> ${s.blurb}</p>
     ${locked ? `<p style="color:#ff9a9a">The throne rejects you. Seals: ${S.seals.length}/12.</p>` : ''}
     <div class="actions"><button id="cx">Not yet</button><button id="go" ${locked ? 'disabled' : ''}>Begin trial</button></div>`);
   box.querySelector('#cx').onclick = closePanel;

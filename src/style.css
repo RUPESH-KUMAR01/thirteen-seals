@@ -93,3 +93,5 @@ canvas.rhythm { background:#0a1020; border:1px solid var(--line); border-radius:
 #crosshair { position:absolute; left:50%; top:50%; width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid rgba(95,246,255,.85); border-radius:50%;
   box-shadow:0 0 6px rgba(0,0,0,.6); }
 #crosshair::after { content:''; position:absolute; left:50%; top:50%; width:4px; height:4px; margin:-2px 0 0 -2px; background:#fff; border-radius:50%; }
+.lore { font-style:italic; line-height:1.55; color:#d8e6ff; border-left:3px solid var(--gold); padding:2px 0 2px 12px; margin:6px 0 12px; max-width:560px; }
+.rules { max-width:560px; }
