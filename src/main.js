@@ -76,7 +76,7 @@ loadGLB('hero').then(g => {
 
 loadGLB('merchant').then(g => {
   const { geometry, map } = bakeStatic(g, 2.3), im = new THREE.InstancedMesh(geometry, toon(0xffffff, { map }), TOWNS.length), m4 = new THREE.Matrix4();
-  TOWNS.forEach((t, i) => im.setMatrixAt(i, m4.makeTranslation(t.shop.x, heightAt(t.shop.x, t.shop.z - 3.4), t.shop.z - 3.4)));
+  TOWNS.forEach((t, i) => im.setMatrixAt(i, m4.makeTranslation(t.shop.x + 3.6, heightAt(t.shop.x + 3.6, t.shop.z - 1.2), t.shop.z - 1.2))); // beside the stall: the awning hides anyone behind it
   im.castShadow = true; im.computeBoundingSphere(); scene.add(im);
 }).catch(() => {});
 
@@ -413,4 +413,4 @@ setText('loadNote', '');
 started.then(() => og.ready());
 setTimeout(() => loadGLB('golem').catch(() => {}), 3000); // warm the boss model off the critical path
 // dev-only hook for tests and trial authors; stripped from production builds
-if (import.meta.env.DEV) window.__game = { THREE, scene, camera, player, combat, S, SHRINES, startTrial, endTrial, keys, begin };
+if (import.meta.env.DEV) window.__game = { renderer, sun, THREE, scene, camera, player, combat, S, SHRINES, startTrial, endTrial, keys, begin };
