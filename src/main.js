@@ -276,7 +276,7 @@ function pauseMenu() {
     <p class="sub">A fully charged blade pierces every monster in its path. Move the mouse to turn the camera.</p>
     <label>Mouse sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="${sens}"></label>
     <label>Graphics <select id="qual">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${k === QUALITY ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>
-    <p class="sub">Standard keeps 60 fps on ordinary laptops. High and Ultra add detailed models and sharper shadows; changing reloads the island (progress is saved).</p>
+    <p class="sub">Standard keeps 60 fps on ordinary laptops. High and Ultra add detailed models and sharper shadows; Max uses the original textured props and needs a strong GPU; changing reloads the island (progress is saved).</p>
     <div class="actions"><button id="rs">Resume</button></div>`, () => { paused = false; });
   box.querySelector('#rs').onclick = closePanel;
   box.querySelector('#qual').onchange = e => { save(); setQuality(e.target.value); };
