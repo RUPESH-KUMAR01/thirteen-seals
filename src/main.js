@@ -90,7 +90,7 @@ addEventListener('pointerup', e => { if (e.button === 0) lmb = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 function dash() {
-  if (player.dashCd > 0 || player.dead) return;
+  if (player.dashCd > 0 || player.dead || player.speedMul === 0) return; // speedMul 0 = frozen by a trial
   let dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), dz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
   if (!dx && !dz) { dx = Math.sin(player.facing); dz = Math.cos(player.facing); }
   const l = Math.hypot(dx, dz); player.dashDir.set(dx / l, dz / l); player.dashT = 0.2; player.dashCd = stats().dashCd; sfx.dash();
