@@ -204,26 +204,34 @@ export function buildWorld(scene) {
   };
 
   // shrines (static stone, merged) + crystals + beams (instanced, coloured per shrine)
-  const stone = [], flameAt = [];
+  const stone = [], flameAt = [], pillarStand = [], pillars = [];
   for (const s of SHRINES) {
     stone.push(P(place(new THREE.CylinderGeometry(9, 10, 1.2, 12), s.x, s.y - 0.4, s.z), 0xcfc7b4));
     stone.push(P(place(new THREE.CylinderGeometry(4, 4.6, 0.8, 8), s.x, s.y + 0.4, s.z), 0xe2dccb));
     for (let k = 0; k < 6; k++) {
       const a = k / 6 * Math.PI * 2, px = s.x + Math.cos(a) * 8, pz = s.z + Math.sin(a) * 8;
-      stone.push(P(place(new THREE.BoxGeometry(1.1, 5 + (k % 2) * 1.5, 1.1), px, s.y + 2.5, pz, -a), 0xbab09a));
-      stone.push(P(place(new THREE.BoxGeometry(1.6, 0.5, 1.6), px, s.y + 5.3 + (k % 2) * 1.5, pz, -a), 0xd8cfb8));
-      flameAt.push([px, s.y + 5.55 + (k % 2) * 1.5, pz]);
+      const H = 5.5 + (k % 2); // pillar height; the model's brazier bowl sits at ~0.88 H
+      pillarStand.push(P(place(new THREE.BoxGeometry(1.1, H * 0.88, 1.1), px, s.y + H * 0.44, pz, -a), 0xbab09a));
+      pillars.push([px, s.y - 0.05, pz, H, -a]); flameAt.push([px, s.y + H * 0.86, pz]);
       addCollider(px, pz, 0.9);
     }
   }
   const stoneMesh = new THREE.Mesh(mergeGeometries(stone), flatMat); stoneMesh.castShadow = stoneMesh.receiveShadow = true; scene.add(stoneMesh);
+  // the creator's brazier pillar, one instanced draw for all 78; plain stand-ins until it loads
+  const standMesh = new THREE.Mesh(mergeGeometries(pillarStand), flatMat); standMesh.castShadow = standMesh.receiveShadow = true; scene.add(standMesh);
+  loadGLB('pillar').then(gl => {
+    const { geometry, map, vertexColors } = bakeStatic(gl, 1), im = new THREE.InstancedMesh(geometry, vertexColors ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ map }), pillars.length);
+    const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler();
+    pillars.forEach(([x, y, z, h, ry], i) => im.setMatrixAt(i, mm.compose(new THREE.Vector3(x, y, z), qq.setFromEuler(ee.set(0, ry, 0)), new THREE.Vector3(h, h, h))));
+    im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); standMesh.visible = false;
+  }).catch(e => console.warn(e));
   // a blue flame on every pillar: one instanced lathe, flicker done in the vertex shader (no lights, one draw call)
-  const flameProfile = [[0, 0], [0.32, 0.08], [0.42, 0.3], [0.32, 0.7], [0.13, 1.05], [0, 1.4]].map(([x, y]) => new THREE.Vector2(x * 1.5, y * 1.5));
+  const flameProfile = [[0, 0], [0.32, 0.08], [0.42, 0.3], [0.32, 0.7], [0.13, 1.05], [0, 1.4]].map(([x, y]) => new THREE.Vector2(x * 1.25, y * 1.25));
   const flameMat = new THREE.ShaderMaterial({
     uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false,
     vertexShader: `uniform float t; varying float vy;
       void main() {
-        vec3 p = position; vec4 o = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); float ph = o.x * 0.7 + o.z * 1.3, h = p.y / 2.1;
+        vec3 p = position; vec4 o = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); float ph = o.x * 0.7 + o.z * 1.3, h = p.y / 1.75;
         p.xz *= 1.0 + 0.15 * sin(t * 9.0 + ph + p.y * 4.0);
         p.x += sin(t * 7.0 + ph + p.y * 3.0) * 0.1 * h; p.z += cos(t * 6.1 + ph + p.y * 2.5) * 0.1 * h;
         p.y *= 1.0 + 0.2 * sin(t * 5.3 + ph); vy = h;
