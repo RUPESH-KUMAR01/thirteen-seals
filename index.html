@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thirteen Seals</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ctext y=%2214%22 font-size=%2214%22%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Game view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="stats">
+    <div class="bar"><div id="hpFill"></div><span id="hpText">100 / 100</span></div>
+    <div class="bar charge"><div id="chargeFill"></div></div>
+    <div class="row"><span class="coin">◆</span> <b id="gold">0</b><span class="sep"></span><span class="seal">✦</span> <b id="seals">0</b>/13</div>
+    <div id="zone">Haven</div>
+  </div>
+  <canvas id="minimap" width="200" height="200" aria-label="Minimap"></canvas>
+  <div id="hand" aria-label="Card hand"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="toast"></div>
+  <div id="cTimer" class="hidden"></div>
+  <div id="bossBar" class="hidden"><span id="bossName">Guardian</span><div><i id="bossFill"></i></div></div>
+  <div id="fps"></div>
+</div>
+
+<div id="title" class="screen">
+  <div class="logo">THIRTEEN<br><span>SEALS</span></div>
+  <p class="tag">An island of thirteen trials. Win every seal. Leave as a legend.</p>
+  <div class="btns">
+    <button id="btnContinue" class="hidden">Continue</button>
+    <button id="btnNew">New Journey</button>
+  </div>
+  <div class="controls">
+    <span><kbd>WASD</kbd> move</span><span><kbd>Hold LMB</kbd> charge aura blade</span>
+    <span><kbd>Space</kbd>/<kbd>RMB</kbd> dash</span><span><kbd>E</kbd> interact</span>
+    <span><kbd>1-6</kbd> play card</span><span><kbd>Esc</kbd> pause</span><span><kbd>M</kbd> mute</span>
+  </div>
+  <div id="loadNote">Loading…</div>
+</div>
+
+<div id="panel" class="screen hidden" role="dialog" aria-modal="true"><div id="panelBox"></div></div>
+<div id="flash"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
